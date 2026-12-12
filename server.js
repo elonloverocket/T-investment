@@ -14,13 +14,20 @@ const DB_FILE = process.env.DATABASE_FILE || "./data/t-invest.sqlite";
 
 let db;
 
+function saveDatabase() {
+  if (!db) return;
+  const data = db.export();
+  fs.writeFileSync(DB_FILE, Buffer.from(data));
+}
+
 async function initDatabase() {
   const SQL = await initSqlJs();
+  fs.mkdirSync(path.dirname(path.resolve(DB_FILE)), { recursive: true });
+
   if (fs.existsSync(DB_FILE)) {
     const fileBuffer = fs.readFileSync(DB_FILE);
     db = new SQL.Database(fileBuffer);
   } else {
-    fs.mkdirSync(path.dirname(path.resolve(DB_FILE)), { recursive: true });
     db = new SQL.Database();
   }
 
@@ -46,7 +53,7 @@ async function initDatabase() {
       asset_type TEXT NOT NULL,
       quantity REAL NOT NULL,
       price_cents INTEGER NOT NULL,
-      UNIQUE(user_id,ticker)
+      UNIQUE(user_id, ticker)
     );
     CREATE TABLE IF NOT EXISTS transactions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -59,29 +66,30 @@ async function initDatabase() {
     );
   `);
 
-  // Seed admin if needed
   const adminEmail = process.env.ADMIN_EMAIL;
   const adminPassword = process.env.ADMIN_PASSWORD;
   if (adminEmail && adminPassword) {
-    const existing = db.exec("SELECT id FROM users WHERE email = ?", [adminEmail]);
-    if (!existing.length || !existing[0].values.length) {
+    const stmt = db.prepare("SELECT id FROM users WHERE email = ?");
+    stmt.bind([adminEmail]);
+    const exists = stmt.step();
+    stmt.free();
+
+    if (!exists) {
       const hash = bcrypt.hashSync(adminPassword, 12);
-      db.run("INSERT INTO users(name, email, password_hash, role) VALUES(?, ?, ?, 'admin')",
-        ["T Invest Administrator", adminEmail, hash]);
-      const idResult = db.exec("SELECT last_insert_rowid()");
-      const id = idResult[0].values[0][0];
+      db.run("INSERT INTO users(name, email, password_hash, role) VALUES(?, ?, ?, 'admin')", [
+        "T Invest Administrator",
+        adminEmail,
+        hash
+      ]);
+      const idStmt = db.prepare("SELECT last_insert_rowid() AS id");
+      idStmt.step();
+      const id = idStmt.getAsObject().id;
+      idStmt.free();
       db.run("INSERT INTO balances(user_id, cash_cents, invested_cents) VALUES(?, 0, 0)", [id]);
     }
   }
 
-  // Save initial DB
   saveDatabase();
-}
-
-function saveDatabase() {
-  const data = db.export();
-  const buffer = Buffer.from(data);
-  fs.writeFileSync(DB_FILE, buffer);
 }
 
 function seedPortfolio(userId) {
@@ -92,60 +100,64 @@ function seedPortfolio(userId) {
     ["MSFT", "Microsoft", "Stock", 10, 42876],
     ["VTI", "Total Market ETF", "ETF", 25, 28930]
   ];
+
+  const insertHolding = db.prepare(
+    "INSERT OR IGNORE INTO holdings (user_id, ticker, name, asset_type, quantity, price_cents) VALUES (?, ?, ?, ?, ?, ?)"
+  );
   for (const h of holdings) {
-    db.run(
-      "INSERT OR IGNORE INTO holdings (user_id, ticker, name, asset_type, quantity, price_cents) VALUES (?, ?, ?, ?, ?, ?)",
-      [userId, ...h]
-    );
+    insertHolding.run([userId, ...h]);
   }
-  db.run(
-    "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES (?, ?, ?, ?, ?)",
-    [userId, "Income", "Demo dividend received", 4280, "Demo only"]
+  insertHolding.free();
+
+  const insertTx = db.prepare(
+    "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES (?, ?, ?, ?, ?)"
   );
-  db.run(
-    "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES (?, ?, ?, ?, ?)",
-    [userId, "Buy", "VOO sample purchase", -50000, "Demo only"]
-  );
+  insertTx.run([userId, "Income", "Demo dividend received", 4280, "Demo only"]);
+  insertTx.run([userId, "Buy", "VOO sample purchase", -50000, "Demo only"]);
+  insertTx.free();
+
   saveDatabase();
 }
 
-// Helper functions adapted for sql.js
 function queryOne(sql, params = []) {
-  const result = db.exec(sql, params);
-  if (!result.length || !result[0].values.length) return null;
-  const columns = result[0].columns;
-  const row = result[0].values[0];
-  const obj = {};
-  columns.forEach((col, i) => obj[col] = row[i]);
-  return obj;
+  const stmt = db.prepare(sql);
+  stmt.bind(params);
+  let row = null;
+  if (stmt.step()) {
+    row = stmt.getAsObject();
+  }
+  stmt.free();
+  return row;
 }
 
 function queryAll(sql, params = []) {
-  const result = db.exec(sql, params);
-  if (!result.length) return [];
-  const columns = result[0].columns;
-  return result[0].values.map(row => {
-    const obj = {};
-    columns.forEach((col, i) => obj[col] = row[i]);
-    return obj;
-  });
+  const stmt = db.prepare(sql);
+  stmt.bind(params);
+  const rows = [];
+  while (stmt.step()) {
+    rows.push(stmt.getAsObject());
+  }
+  stmt.free();
+  return rows;
 }
 
 app.disable("x-powered-by");
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "20kb" }));
-app.use(session({
-  name: "tinvest.sid",
-  secret: process.env.SESSION_SECRET || "development-only-change-this-secret-before-deploying",
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    httpOnly: true,
-    sameSite: "strict",
-    secure: process.env.NODE_ENV === "production",
-    maxAge: 8 * 60 * 60 * 1000
-  }
-}));
+app.use(
+  session({
+    name: "tinvest.sid",
+    secret: process.env.SESSION_SECRET || "development-only-change-this-secret-before-deploying",
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 8 * 60 * 60 * 1000
+    }
+  })
+);
 app.use(express.static(path.join(__dirname, "public")));
 
 const authLimiter = rateLimit({
@@ -159,26 +171,37 @@ const requireAuth = (req, res, next) =>
   req.session.user ? next() : res.status(401).json({ error: "Please sign in." });
 
 const requireAdmin = (req, res, next) =>
-  req.session.user?.role === "admin" ? next() : res.status(403).json({ error: "Admin access required." });
+  req.session.user?.role === "admin"
+    ? next()
+    : res.status(403).json({ error: "Admin access required." });
 
-const cents = n => Math.round(Number(n) * 100);
-const dollars = n => Number((n / 100).toFixed(2));
+const cents = (n) => Math.round(Number(n) * 100);
+const dollars = (n) => Number((n / 100).toFixed(2));
 
 function account(userId) {
-  const balance = queryOne("SELECT cash_cents, invested_cents FROM balances WHERE user_id = ?", [userId]) || { cash_cents: 0, invested_cents: 0 };
-  const holdings = queryAll("SELECT ticker, name, asset_type, quantity, price_cents FROM holdings WHERE user_id = ? ORDER BY name", [userId]);
-  const transactions = queryAll("SELECT id, kind, description, amount_cents, status, created_at FROM transactions WHERE user_id = ? ORDER BY id DESC LIMIT 50", [userId]);
+  const balance = queryOne("SELECT cash_cents, invested_cents FROM balances WHERE user_id = ?", [userId]) || {
+    cash_cents: 0,
+    invested_cents: 0
+  };
+  const holdings = queryAll(
+    "SELECT ticker, name, asset_type, quantity, price_cents FROM holdings WHERE user_id = ? ORDER BY name",
+    [userId]
+  );
+  const transactions = queryAll(
+    "SELECT id, kind, description, amount_cents, status, created_at FROM transactions WHERE user_id = ? ORDER BY id DESC LIMIT 50",
+    [userId]
+  );
 
   return {
     cash: dollars(balance.cash_cents),
     invested: dollars(balance.invested_cents),
     total: dollars(balance.cash_cents + balance.invested_cents),
-    holdings: holdings.map(h => ({
+    holdings: holdings.map((h) => ({
       ...h,
       market_value: dollars(Math.round(h.quantity * h.price_cents)),
       price: dollars(h.price_cents)
     })),
-    transactions: transactions.map(t => ({ ...t, amount: dollars(t.amount_cents) }))
+    transactions: transactions.map((t) => ({ ...t, amount: dollars(t.amount_cents) }))
   };
 }
 
@@ -193,12 +216,15 @@ app.post("/api/register", authLimiter, async (req, res) => {
 
   try {
     const existing = queryOne("SELECT id FROM users WHERE email = ?", [email]);
-    if (existing) return res.status(409).json({ error: "An account with that email already exists." });
+    if (existing) {
+      return res.status(409).json({ error: "An account with that email already exists." });
+    }
 
     const hash = await bcrypt.hash(password, 12);
     db.run("INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)", [name, email, hash]);
-    const idResult = db.exec("SELECT last_insert_rowid()");
-    const id = idResult[0].values[0][0];
+
+    const idRow = queryOne("SELECT last_insert_rowid() AS id");
+    const id = idRow.id;
 
     db.run("INSERT INTO balances (user_id) VALUES (?)", [id]);
     seedPortfolio(id);
@@ -221,7 +247,7 @@ app.post("/api/login", authLimiter, async (req, res) => {
     return res.status(401).json({ error: "Email or password is incorrect." });
   }
 
-  req.session.regenerate(err => {
+  req.session.regenerate((err) => {
     if (err) return res.status(500).json({ error: "Could not start session." });
     req.session.user = { id: user.id, name: user.name, email: user.email, role: user.role };
     res.json({ user: req.session.user, account: account(user.id) });
@@ -244,8 +270,8 @@ app.get("/api/markets", requireAuth, (req, res) => {
       { ticker: "VOO", name: "S&P 500 ETF", type: "ETF", price: 548.21, change: 0.74 },
       { ticker: "VTI", name: "Total Market ETF", type: "ETF", price: 289.30, change: 0.41 },
       { ticker: "QQQ", name: "Nasdaq 100 ETF", type: "ETF", price: 512.18, change: 1.03 },
-      { ticker: "BTC", name: "Bitcoin", type: "Crypto", price: 67420.10, change: 1.24 },
-      { ticker: "ETH", name: "Ethereum", type: "Crypto", price: 3520.80, change: -0.65 }
+      { ticker: "BTC", name: "Bitcoin", type: "Crypto", price: 67420.1, change: 1.24 },
+      { ticker: "ETH", name: "Ethereum", type: "Crypto", price: 3520.8, change: -0.65 }
     ]
   });
 });
@@ -290,16 +316,17 @@ app.get("/api/admin/overview", requireAuth, requireAdmin, (req, res) => {
     users: usersResult?.count || 0,
     transactions: txResult?.count || 0,
     illustrativeAssets: dollars(totalsResult?.total || 0),
-    recent: recent.map(t => ({ ...t, amount: dollars(t.amount_cents) }))
+    recent: recent.map((t) => ({ ...t, amount: dollars(t.amount_cents) }))
   });
 });
 
 app.get("*", (req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 
-// Start server after DB is ready
-initDatabase().then(() => {
-  app.listen(PORT, () => console.log(`T Invest demo running at http://localhost:${PORT}`));
-}).catch(err => {
-  console.error("Failed to initialize database:", err);
-  process.exit(1);
-});
+initDatabase()
+  .then(() => {
+    app.listen(PORT, () => console.log(`T Invest demo running at http://localhost:${PORT}`));
+  })
+  .catch((err) => {
+    console.error("Failed to initialize database:", err);
+    process.exit(1);
+  });
