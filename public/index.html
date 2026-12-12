@@ -12,8 +12,6 @@
   --border: #222222;
   --text: #ffffff;
   --muted: #888888;
-  --accent: #ffffff;
-  --soft: #1a1a1a;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
@@ -21,6 +19,7 @@ body {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   line-height: 1.5;
+  overflow-x: hidden;
 }
 button, input { font: inherit; }
 button {
@@ -35,7 +34,6 @@ button {
 button:hover { opacity: 0.85; }
 .primary { background: #fff; color: #000; }
 .secondary { background: transparent; color: #fff; border: 1px solid #333; }
-.green { background: #fff; color: #000; }
 
 .banner {
   background: #111;
@@ -47,8 +45,7 @@ button:hover { opacity: 0.85; }
   text-transform: uppercase;
 }
 
-/* Landing */
-.landing { min-height: 100vh; }
+.landing { min-height: 100vh; position: relative; }
 .nav {
   height: 70px;
   display: flex;
@@ -75,12 +72,86 @@ button:hover { opacity: 0.85; }
   align-items: center;
   padding: 0 8vw;
   background: radial-gradient(circle at 70% 30%, #1a1a1a, #000 60%);
+  position: relative;
+  overflow: hidden;
 }
-.hero-content { max-width: 640px; }
+.hero-content { max-width: 640px; z-index: 2; }
 .kicker { color: #aaa; font-size: 12px; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 16px; }
 .hero h1 { font-size: clamp(48px, 7vw, 84px); line-height: 0.95; font-weight: 600; letter-spacing: -2px; margin-bottom: 20px; }
 .hero p { color: #aaa; font-size: 18px; max-width: 480px; margin-bottom: 32px; }
 .hero-actions { display: flex; gap: 16px; }
+
+/* Rocket Animation */
+.rocket-container {
+  position: absolute;
+  right: 8%;
+  bottom: 10%;
+  width: 120px;
+  height: 280px;
+  z-index: 1;
+}
+.rocket {
+  position: absolute;
+  width: 40px;
+  height: 120px;
+  background: linear-gradient(to bottom, #ffffff 0%, #dddddd 40%, #aaaaaa 100%);
+  border-radius: 20px 20px 8px 8px;
+  left: 40px;
+  bottom: 0;
+  animation: launch 6s ease-in-out infinite;
+  box-shadow: 0 0 20px rgba(255,255,255,0.3);
+}
+.rocket::before {
+  content: '';
+  position: absolute;
+  top: -30px;
+  left: 5px;
+  width: 0;
+  height: 0;
+  border-left: 15px solid transparent;
+  border-right: 15px solid transparent;
+  border-bottom: 30px solid #ffffff;
+}
+.rocket::after {
+  content: '';
+  position: absolute;
+  bottom: -40px;
+  left: 8px;
+  width: 24px;
+  height: 50px;
+  background: linear-gradient(to top, #ff6a00, #ffcc00, transparent);
+  border-radius: 0 0 12px 12px;
+  animation: flame 0.15s infinite alternate;
+  filter: blur(2px);
+}
+.fin {
+  position: absolute;
+  bottom: 10px;
+  width: 0;
+  height: 0;
+  border-style: solid;
+}
+.fin-left {
+  left: -18px;
+  border-width: 0 18px 40px 0;
+  border-color: transparent #cccccc transparent transparent;
+}
+.fin-right {
+  right: -18px;
+  border-width: 0 0 40px 18px;
+  border-color: transparent transparent #cccccc transparent;
+}
+
+@keyframes launch {
+  0% { transform: translateY(0) rotate(0deg); }
+  40% { transform: translateY(-180px) rotate(-5deg); }
+  60% { transform: translateY(-200px) rotate(3deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+@keyframes flame {
+  from { height: 40px; opacity: 0.8; }
+  to { height: 60px; opacity: 1; }
+}
 
 .features { padding: 100px 8vw; }
 .features h2 { font-size: 42px; font-weight: 500; margin-bottom: 40px; }
@@ -94,7 +165,6 @@ button:hover { opacity: 0.85; }
 .feature b { display: block; font-size: 18px; margin-bottom: 8px; }
 .feature p { color: #888; font-size: 14px; }
 
-/* Auth */
 .auth {
   min-height: 100vh;
   display: grid;
@@ -126,7 +196,6 @@ button:hover { opacity: 0.85; }
 .switch a { color: #fff; text-decoration: none; font-weight: 500; cursor: pointer; }
 .error { color: #ff6b6b; font-size: 13px; margin-top: 12px; min-height: 18px; }
 
-/* App Dashboard */
 .app { display: none; min-height: 100vh; background: #000; }
 .side {
   width: 240px;
@@ -192,12 +261,13 @@ button:hover { opacity: 0.85; }
   .side { width: 70px; }
   .side a span, .side .brand span:last-child { display: none; }
   .hero { padding: 60px 24px; }
+  .rocket-container { display: none; }
   .content { padding: 24px; }
 }
 </style>
 </head>
 <body>
-<div class="banner">T INVEST DEMO · FICTIONAL DATA · NO REAL TRADING OR MONEY MOVEMENT</div>
+<div class="banner">Powering Tomorrow, Investing in Innovation Today.</div>
 
 <section id="landing" class="landing">
   <header class="nav">
@@ -214,8 +284,15 @@ button:hover { opacity: 0.85; }
       <h1>Invest with clarity.</h1>
       <p>A clean, focused workspace for exploring markets and tracking a simulated portfolio. No real money. No real trades.</p>
       <div class="hero-actions">
-        <button class="primary" onclick="authPage('register')">Create demo account</button>
+        <button class="primary" onclick="authPage('register')">Create Account</button>
         <button class="secondary" onclick="enterDemo()">Explore</button>
+      </div>
+    </div>
+
+    <div class="rocket-container">
+      <div class="rocket">
+        <div class="fin fin-left"></div>
+        <div class="fin fin-right"></div>
       </div>
     </div>
   </div>
@@ -250,7 +327,7 @@ button:hover { opacity: 0.85; }
     <button class="submit" id="authSubmit" onclick="submitAuth()">Continue</button>
     <div class="error" id="authError"></div>
     <div class="switch">
-      <span id="switchText">New here?</span> <a id="switchLink" onclick="authPage('register')">Create account</a>
+      <span id="switchText">New here?</span> <a id="switchLink" onclick="authPage('register')">Create Account</a>
     </div>
     <div class="switch"><a onclick="showLanding()">← Back to home</a></div>
   </div>
@@ -284,9 +361,9 @@ const $=id=>document.getElementById(id);
 async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Request failed');return data}
 function toast(t){$('toast').textContent=t;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',3000)}
 function showLanding(){$('landing').style.display='block';$('auth').style.display='none';$('app').style.display='none'}
-function authPage(m){mode=m;$('landing').style.display='none';$('auth').style.display='grid';$('app').style.display='none';$('authTitle').textContent=m==='login'?'Welcome back':'Create your demo account';$('authSub').textContent=m==='login'?'Sign in to explore your T Invest workspace.':'Create a local demo investor profile.';$('nameField').style.display=m==='register'?'block':'none';$('authSubmit').textContent=m==='login'?'Log in':'Create demo account';$('switchText').textContent=m==='login'?'New to T Invest?':'Already registered?';$('switchLink').textContent=m==='login'?'Create account':'Log in';$('switchLink').onclick=()=>authPage(m==='login'?'register':'login');$('authError').textContent=''}
+function authPage(m){mode=m;$('landing').style.display='none';$('auth').style.display='grid';$('app').style.display='none';$('authTitle').textContent=m==='login'?'Welcome back':'Create your account';$('authSub').textContent=m==='login'?'Sign in to explore your T Invest workspace.':'Create a local demo investor profile.';$('nameField').style.display=m==='register'?'block':'none';$('authSubmit').textContent=m==='login'?'Log in':'Create Account';$('switchText').textContent=m==='login'?'New to T Invest?':'Already registered?';$('switchLink').textContent=m==='login'?'Create Account':'Log in';$('switchLink').onclick=()=>authPage(m==='login'?'register':'login');$('authError').textContent=''}
 async function submitAuth(){try{const body={email:$('email').value,password:$('password').value};if(mode==='register')body.name=$('name').value;const data=await api('/api/'+(mode==='login'?'login':'register'),{method:'POST',body:JSON.stringify(body)});me=data.user;account=data.account;await showApp('dashboard')}catch(e){$('authError').textContent=e.message}}
-async function enterDemo(){authPage('login');$('email').value='';$('password').value='';toast('Create a demo account or sign in with your local account.')}
+async function enterDemo(){authPage('login');$('email').value='';$('password').value='';toast('Create an account or sign in with your local account.')}
 async function showApp(p){$('landing').style.display='none';$('auth').style.display='none';$('app').style.display='flex';try{const d=await api('/api/me');me=d.user;account=d.account;$('userTag').textContent=me.name+' · '+me.role;page(p)}catch(e){authPage('login')}}
 async function logout(){await api('/api/logout',{method:'POST'});me=null;account=null;showLanding()}
 function money(n){return '$'+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
