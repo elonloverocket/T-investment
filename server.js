@@ -10,8 +10,7 @@ const initSqlJs = require("sql.js");
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const DB_FILE = process.env.DATABASE_FILE || "./data/t-invest.sqlite";
-
+app.set("trust proxy", 1);
 let db;
 
 function saveDatabase() {
