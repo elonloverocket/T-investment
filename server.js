@@ -12,7 +12,7 @@ const app = express();
 const PORT = Number(process.env.PORT || 3000);
 app.set("trust proxy", 1);
 let db;
-const DB_FILE = process.env.DATABASE_FILE || "
+const DB_FILE = process.env.DATABASE_FILE || "./data/t-invest.sqlite";
 function saveDatabase() {
   if (!db) return;
   const data = db.export();
