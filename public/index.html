@@ -81,22 +81,22 @@ button:hover { opacity: 0.85; }
 .hero p { color: #aaa; font-size: 18px; max-width: 520px; margin-bottom: 32px; }
 .hero-actions { display: flex; gap: 16px; }
 
-/* Rocket Animation */
+/* Rocket Animation - Visible on all devices */
 .rocket-container {
   position: absolute;
-  right: 8%;
-  bottom: 10%;
-  width: 120px;
-  height: 280px;
+  right: 5%;
+  bottom: 8%;
+  width: 100px;
+  height: 240px;
   z-index: 1;
 }
 .rocket {
   position: absolute;
-  width: 40px;
-  height: 120px;
+  width: 36px;
+  height: 110px;
   background: linear-gradient(to bottom, #ffffff 0%, #dddddd 40%, #aaaaaa 100%);
-  border-radius: 20px 20px 8px 8px;
-  left: 40px;
+  border-radius: 18px 18px 6px 6px;
+  left: 32px;
   bottom: 0;
   animation: launch 6s ease-in-out infinite;
   box-shadow: 0 0 20px rgba(255,255,255,0.3);
@@ -104,19 +104,19 @@ button:hover { opacity: 0.85; }
 .rocket::before {
   content: '';
   position: absolute;
-  top: -30px;
-  left: 5px;
+  top: -28px;
+  left: 4px;
   width: 0;
   height: 0;
-  border-left: 15px solid transparent;
-  border-right: 15px solid transparent;
-  border-bottom: 30px solid #ffffff;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-bottom: 28px solid #ffffff;
 }
 .rocket::after {
   content: '';
   position: absolute;
-  bottom: -40px;
-  left: 8px;
+  bottom: -36px;
+  left: 6px;
   width: 24px;
   height: 50px;
   background: linear-gradient(to top, #ff6a00, #ffcc00, transparent);
@@ -126,31 +126,31 @@ button:hover { opacity: 0.85; }
 }
 .fin {
   position: absolute;
-  bottom: 10px;
+  bottom: 8px;
   width: 0;
   height: 0;
   border-style: solid;
 }
 .fin-left {
-  left: -18px;
-  border-width: 0 18px 40px 0;
+  left: -16px;
+  border-width: 0 16px 36px 0;
   border-color: transparent #cccccc transparent transparent;
 }
 .fin-right {
-  right: -18px;
-  border-width: 0 0 40px 18px;
+  right: -16px;
+  border-width: 0 0 36px 16px;
   border-color: transparent transparent #cccccc transparent;
 }
 
 @keyframes launch {
   0% { transform: translateY(0) rotate(0deg); }
-  40% { transform: translateY(-180px) rotate(-5deg); }
-  60% { transform: translateY(-200px) rotate(3deg); }
+  40% { transform: translateY(-160px) rotate(-4deg); }
+  60% { transform: translateY(-180px) rotate(2deg); }
   100% { transform: translateY(0) rotate(0deg); }
 }
 @keyframes flame {
-  from { height: 40px; opacity: 0.8; }
-  to { height: 60px; opacity: 1; }
+  from { height: 36px; opacity: 0.8; }
+  to { height: 55px; opacity: 1; }
 }
 
 .features { padding: 100px 8vw; }
@@ -261,7 +261,8 @@ button:hover { opacity: 0.85; }
   .side { width: 70px; }
   .side a span, .side .brand span:last-child { display: none; }
   .hero { padding: 60px 24px; }
-  .rocket-container { display: none; }
+  .hero-content { max-width: 100%; }
+  .rocket-container { right: 10px; bottom: 20px; transform: scale(0.7); }
   .content { padding: 24px; }
 }
 </style>
