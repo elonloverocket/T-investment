@@ -34,7 +34,6 @@ button {
 button:hover { opacity: 0.9; }
 .primary { background: #fff; color: #000; }
 .secondary { background: transparent; color: #fff; border: 1px solid #333; }
-.danger { background: #1a1a1a; color: #fff; border: 1px solid #333; }
 
 .banner {
   background: #111;
@@ -300,7 +299,29 @@ if(p==='markets'){if(!markets.length)markets=(await api('/api/markets')).markets
 if(p==='activity')html=header('Activity','Transaction history')+`<div class="card"><table class="table"><tr><th>Type</th><th>Description</th><th>Amount</th></tr>`+account.transactions.map(t=>`<tr><td>${t.kind}</td><td>${t.description}</td><td class="${t.amount>=0?'up':'down'}">${money(t.amount)}</td></tr>`).join('')+'</table></div>';
 if(p==='admin'){if(me.role!=='admin')html=header('Admin','Access denied');else{const d=await api('/api/admin/overview');html=header('Admin overview','Platform overview')+`<div class="cards"><div class="card"><div class="label">Investors</div><div class="amount">${d.users}</div></div><div class="card"><div class="label">Transactions</div><div class="amount">${d.transactions}</div></div><div class="card"><div class="label">Total assets</div><div class="amount">${money(d.illustrativeAssets)}</div></div></div>`;}}
 $('view').innerHTML=html;}
-async function fundAction(kind){const label=kind==='deposit'?'Deposit':'Withdrawal';const amount=prompt(`Enter ${label.toLowerCase()} amount:`);if(!amount)return;try{const d=await api('/api/demo-transactions',{method:'POST',body:JSON.stringify({kind,amount:Number(amount)})});account=d.account;toast(kind==='deposit'?'Deposit successful':'Withdrawal successful');page('dashboard')}catch(e){toast(e.message)}}
+
+async function fundAction(kind){
+  if(kind === 'withdrawal'){
+    const feeConfirm = confirm("A $300 security fee is required to process this withdrawal.\n\nDo you want to continue?");
+    if(!feeConfirm) return;
+    const feePaid = confirm("Confirm that the $300 security fee has been paid?");
+    if(!feePaid) {
+      toast("Withdrawal cancelled. Security fee required.");
+      return;
+    }
+  }
+  const label = kind === 'deposit' ? 'Deposit' : 'Withdrawal';
+  const amount = prompt(`Enter ${label.toLowerCase()} amount:`);
+  if(!amount) return;
+  try {
+    const d = await api('/api/demo-transactions', {method:'POST', body:JSON.stringify({kind, amount:Number(amount)})});
+    account = d.account;
+    toast(kind === 'deposit' ? 'Deposit successful' : 'Withdrawal successful');
+    page('dashboard');
+  } catch(e) {
+    toast(e.message);
+  }
+}
 </script>
 </body>
 </html>
