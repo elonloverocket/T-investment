@@ -34,6 +34,7 @@ button {
 button:hover { opacity: 0.85; }
 .primary { background: #fff; color: #000; }
 .secondary { background: transparent; color: #fff; border: 1px solid #333; }
+.mini-btn { padding: 6px 10px; font-size: 11px; border-radius: 6px; }
 
 .banner {
   background: #111;
@@ -266,6 +267,7 @@ button:hover { opacity: 0.85; }
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
+  flex-wrap: wrap;
 }
 .feed-status {
   display: flex;
@@ -382,7 +384,7 @@ button:hover { opacity: 0.85; }
     </div>
     <div class="field">
       <label for="email">Email address</label>
-      <input id="email" name="email" type="email" autocomplete="username email" placeholder="you@example.com">
+      <input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com">
     </div>
     <div class="field">
       <label for="password">Password</label>
@@ -565,6 +567,9 @@ async function fetchRecentFeed(showToastForNew = false) {
     const rows = Array.isArray(data.transactions) ? data.transactions : [];
     rows.slice().reverse().forEach((row) => pushServerTransaction(row, showToastForNew));
     renderLiveFeed();
+    if (!txStream || txStream.readyState !== EventSource.OPEN) {
+      setFeedStatus('Synced (HTTP)', false);
+    }
   } catch (_) {}
 }
 
@@ -575,13 +580,12 @@ function startLiveFeed() {
   renderLiveFeed();
   setFeedStatus('Connecting…', false);
 
-  // Immediate fallback load so the feed is never blank while SSE connects
   fetchRecentFeed(false);
   pollTimer = setInterval(() => {
     if (!txStream || txStream.readyState !== EventSource.OPEN) {
       fetchRecentFeed(false);
     }
-  }, 8000);
+  }, 6000);
 
   txStream = new EventSource('/api/transactions/stream');
 
@@ -665,7 +669,9 @@ function authPage(m) {
 
 async function submitAuth() {
   try {
-    const body = { email: $('email').value, password: $('password').value };
+    const email = $('email').value;
+    const password = $('password').value;
+    const body = { email, password };
     if (mode === 'register') body.name = $('name').value;
     const endpoint = mode === 'login' ? '/api/login' : '/api/register';
     const data = await api(endpoint, { method: 'POST', body: JSON.stringify(body) });
@@ -721,7 +727,10 @@ function liveFeedCard() {
         <div class="label">LIVE TRANSACTIONS</div>
         <h3 style="font-size:18px;font-weight:600;margin-top:2px;">Invested Value & Withdrawals</h3>
       </div>
-      <div class="feed-status"><span class="live-dot"></span><span>${feedStatusText}</span></div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="feed-status"><span class="live-dot"></span><span>${feedStatusText}</span></div>
+        <button type="button" class="secondary mini-btn" onclick="startLiveFeed()">Retry</button>
+      </div>
     </div>
     <ul class="feed-list" id="liveFeedList"></ul>
   </div>`;
