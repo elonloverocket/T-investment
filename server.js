@@ -49,7 +49,8 @@ function broadcastTransaction(tx) {
   const payload = JSON.stringify({
     id: tx.id,
     person: tx.person,
-    kind: tx.kind,
+    kind: tx.kind, // "withdrawal" | "investment" | "deposit"
+    ticker: tx.ticker || null,
     amount: Number(tx.amount),
     createdAt: tx.createdAt || new Date().toISOString()
   });
@@ -120,6 +121,11 @@ async function initDatabase() {
       CREATE INDEX IF NOT EXISTS IDX_session_expire ON session (expire);
     `);
 
+    await client.query(`
+      ALTER TABLE balances ALTER COLUMN cash_cents SET DEFAULT 5000000;
+      ALTER TABLE balances ALTER COLUMN invested_cents SET DEFAULT 0;
+    `);
+
     const adminEmail = process.env.ADMIN_EMAIL;
     const adminPassword = process.env.ADMIN_PASSWORD;
     if (adminEmail && adminPassword) {
@@ -166,11 +172,11 @@ async function seedPortfolio(client, userId) {
 
   await client.query(
     "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES ($1, $2, $3, $4, $5)",
-    [userId, "Income", "Dividend received", 4280, "Completed"]
+    [userId, "income", "Dividend received", 4280, "Completed"]
   );
   await client.query(
     "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES ($1, $2, $3, $4, $5)",
-    [userId, "Buy", "VOO purchase", -50000, "Completed"]
+    [userId, "investment", "VOO allocation", -50000, "Completed"]
   );
 }
 
@@ -244,12 +250,12 @@ async function account(userId) {
   };
 }
 
-async function getRecentFeedTransactions(limit = 8) {
+async function getRecentFeedTransactions(limit = 20) {
   const res = await pool.query(
-    `SELECT t.id, t.kind, t.amount_cents, t.created_at, u.name
+    `SELECT t.id, t.kind, t.description, t.amount_cents, t.created_at, u.name
      FROM transactions t
      JOIN users u ON u.id = t.user_id
-     WHERE t.kind IN ('deposit', 'withdrawal')
+     WHERE t.kind IN ('withdrawal', 'investment', 'deposit')
      ORDER BY t.id DESC
      LIMIT $1`,
     [limit]
@@ -258,7 +264,8 @@ async function getRecentFeedTransactions(limit = 8) {
   return res.rows.map((r) => ({
     id: r.id,
     person: formatDisplayName(r.name),
-    kind: r.kind === "withdrawal" ? "cashout" : "received",
+    kind: r.kind,
+    description: r.description,
     amount: dollars(Math.abs(Number(r.amount_cents))),
     createdAt: r.created_at
   }));
@@ -325,29 +332,13 @@ app.get("/api/me", requireAuth, async (req, res) => {
   res.json({ user: req.session.user, account: await account(req.session.user.id) });
 });
 
-app.get("/api/markets", requireAuth, (req, res) => {
-  res.json({
-    notice: "Market prices",
-    markets: [
-      { ticker: "AAPL", name: "Apple", type: "Stock", price: 231.42, change: 1.82 },
-      { ticker: "NVDA", name: "NVIDIA", type: "Stock", price: 142.85, change: 2.64 },
-      { ticker: "MSFT", name: "Microsoft", type: "Stock", price: 428.76, change: -0.32 },
-      { ticker: "VOO", name: "S&P 500 ETF", type: "ETF", price: 548.21, change: 0.74 },
-      { ticker: "VTI", name: "Total Market ETF", type: "ETF", price: 289.30, change: 0.41 },
-      { ticker: "QQQ", name: "Nasdaq 100 ETF", type: "ETF", price: 512.18, change: 1.03 },
-      { ticker: "BTC", name: "Bitcoin", type: "Crypto", price: 67420.1, change: 1.24 },
-      { ticker: "ETH", name: "Ethereum", type: "Crypto", price: 3520.8, change: -0.65 }
-    ]
-  });
-});
-
 app.get("/api/transactions/stream", requireAuth, async (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");
   res.flushHeaders?.();
 
-  const history = await getRecentFeedTransactions(8);
+  const history = await getRecentFeedTransactions(20);
   res.write(`event: history\ndata: ${JSON.stringify(history)}\n\n`);
 
   sseClients.add(res);
@@ -402,7 +393,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
     broadcastTransaction({
       id: txRow?.id || Date.now(),
       person: formatDisplayName(req.session.user.name),
-      kind: kind === "withdrawal" ? "cashout" : "received",
+      kind,
       amount: dollars(amountCents),
       createdAt: txRow?.created_at || new Date().toISOString()
     });
@@ -412,6 +403,64 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
     await client.query("ROLLBACK").catch(() => {});
     console.error(e);
     res.status(500).json({ error: "Could not save transaction." });
+  } finally {
+    client.release();
+  }
+});
+
+app.post("/api/investments", requireAuth, async (req, res) => {
+  const ticker = String(req.body.ticker || "DOGE").trim().toUpperCase().slice(0, 12);
+  const amount = Number(req.body.amount);
+  if (!ticker || !Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+    return res.status(400).json({ error: "Enter a valid asset and amount." });
+  }
+
+  const amountCents = cents(amount);
+  const userId = req.session.user.id;
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const balRes = await client.query(
+      "SELECT cash_cents FROM balances WHERE user_id = $1 FOR UPDATE",
+      [userId]
+    );
+    const bal = balRes.rows[0];
+    if (!bal || Number(bal.cash_cents) < amountCents) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Insufficient available balance." });
+    }
+
+    await client.query(
+      `UPDATE balances
+       SET cash_cents = cash_cents - $1,
+           invested_cents = invested_cents + $1
+       WHERE user_id = $2`,
+      [amountCents, userId]
+    );
+    const txRes = await client.query(
+      `INSERT INTO transactions (user_id, kind, description, amount_cents, status)
+       VALUES ($1, 'investment', $2, $3, 'Completed')
+       RETURNING id, created_at`,
+      [userId, `${ticker} investment`, -amountCents]
+    );
+    await client.query("COMMIT");
+
+    const txRow = txRes.rows[0];
+    broadcastTransaction({
+      id: txRow?.id || Date.now(),
+      person: formatDisplayName(req.session.user.name),
+      kind: "investment",
+      ticker,
+      amount: dollars(amountCents),
+      createdAt: txRow?.created_at || new Date().toISOString()
+    });
+
+    res.json({ account: await account(userId), message: "Investment recorded." });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error(e);
+    res.status(500).json({ error: "Could not record investment." });
   } finally {
     client.release();
   }
