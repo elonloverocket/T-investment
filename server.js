@@ -13,9 +13,8 @@ const PORT = Number(process.env.PORT || 3000);
 app.set("trust proxy", 1);
 
 let db;
-const DB_FILE = process.env.DATABASE_FILE || "./data/t-invest.sqlite";
+const DB_FILE = path.resolve(process.env.DATABASE_FILE || "./data/t-invest.sqlite");
 
-// SSE clients connected to /api/transactions/stream
 const sseClients = new Set();
 
 function formatDisplayName(fullName = "Investor") {
@@ -47,9 +46,12 @@ function saveDatabase() {
 
 async function initDatabase() {
   const SQL = await initSqlJs();
-  fs.mkdirSync(path.dirname(path.resolve(DB_FILE)), { recursive: true });
+  fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 
-  if (fs.existsSync(DB_FILE)) {
+  const existed = fs.existsSync(DB_FILE);
+  console.log(existed ? `Loaded SQLite DB from ${DB_FILE}` : `Creating new SQLite DB at ${DB_FILE}`);
+
+  if (existed) {
     const fileBuffer = fs.readFileSync(DB_FILE);
     db = new SQL.Database(fileBuffer);
   } else {
@@ -301,6 +303,22 @@ app.post("/api/login", authLimiter, async (req, res) => {
   });
 });
 
+// TEMPORARY RECOVERY ROUTE: remove after resetting your password and redeploying
+app.post("/api/dev-reset-password", authLimiter, async (req, res) => {
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 10) {
+    return res.status(400).json({ error: "Enter a valid email and 10+ character password." });
+  }
+  const user = queryOne("SELECT id FROM users WHERE email = ?", [email]);
+  if (!user) return res.status(404).json({ error: "User not found." });
+
+  const hash = await bcrypt.hash(password, 12);
+  db.run("UPDATE users SET password_hash = ? WHERE id = ?", [hash, user.id]);
+  saveDatabase();
+  res.json({ ok: true, message: "Password updated." });
+});
+
 app.post("/api/logout", (req, res) => req.session.destroy(() => res.json({ ok: true })));
 
 app.get("/api/me", requireAuth, (req, res) => {
@@ -323,7 +341,6 @@ app.get("/api/markets", requireAuth, (req, res) => {
   });
 });
 
-// Authenticated SSE stream for live received & cash-out events
 app.get("/api/transactions/stream", requireAuth, (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -364,7 +381,7 @@ app.post("/api/demo-transactions", requireAuth, (req, res) => {
   db.run("UPDATE balances SET cash_cents = cash_cents + ? WHERE user_id = ?", [delta, userId]);
   db.run(
     "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES (?, ?, ?, ?, ?)",
-    [userId, kind, kind === "deposit" ? "Deposit" : "Withdrawal", delta, "Completed"]
+    [userId, kind, kind === "deposit" ? "Invested value" : "Withdraw X shares", delta, "Completed"]
   );
   const txRow = queryOne("SELECT id, created_at FROM transactions WHERE rowid = last_insert_rowid()");
   saveDatabase();
