@@ -11,7 +11,9 @@
       --line: #232c3b;
       --text: #f3f6fa;
       --muted: #9aa7b8;
-      --accent: #e82127;
+      --accent: #58a6ff;
+      --ok: #38d399;
+      --warn: #ff6b70;
     }
     * { box-sizing: border-box; }
     body {
@@ -129,15 +131,21 @@
       gap: 12px;
       margin-top: 16px;
     }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
     .stat {
       background: #0b0f16;
       border: 1px solid var(--line);
       border-radius: 10px;
       padding: 14px;
     }
-    input {
+    input, select {
       flex: 1;
-      min-width: 190px;
+      min-width: 140px;
       background: #0b0f16;
       border: 1px solid var(--line);
       color: var(--text);
@@ -190,6 +198,70 @@
       margin-top: 12px;
       background: #0b0f16;
     }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #0b0f16;
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .live-pill.connected .live-dot {
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+    }
+    .live-pill.connected { color: var(--text); }
+    .feed-panel {
+      background: #0b0f16;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .feed-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .tx-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tx-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      font-size: 14px;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      margin-left: 6px;
+    }
+    .amt-withdrawal { color: var(--warn); font-weight: 600; }
+    .amt-investment { color: var(--accent); font-weight: 600; }
+    .amt-deposit { color: var(--ok); font-weight: 600; }
   </style>
 </head>
 <body>
@@ -261,6 +333,53 @@
         </thead>
         <tbody id="holdingsBody"></tbody>
       </table>
+
+      <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line)">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h3 style="margin:0">Live Withdrawals &amp; Investments</h3>
+            <p class="muted" style="margin:4px 0 0">Real-time activity across client accounts</p>
+          </div>
+          <span id="streamStatus" class="live-pill"><span class="live-dot"></span>Connecting</span>
+        </div>
+
+        <div class="grid-2">
+          <form id="withdrawForm" class="row" style="margin:0">
+            <input id="withdrawAmount" type="number" step="0.01" min="0.01" max="1000000" placeholder="Withdrawal amount (USD)" required />
+            <button type="submit" class="secondary">Withdraw</button>
+          </form>
+
+          <form id="investForm" class="row" style="margin:0">
+            <select id="investTicker" aria-label="Asset" style="max-width:120px">
+              <option value="DOGE">DOGE</option>
+              <option value="AAPL">AAPL</option>
+              <option value="NVDA">NVDA</option>
+              <option value="VOO">VOO</option>
+            </select>
+            <input id="investAmount" type="number" step="0.01" min="0.01" max="1000000" placeholder="Invest amount (USD)" required />
+            <button type="submit">Invest</button>
+          </form>
+        </div>
+        <p id="actionMessage" class="muted" style="margin:8px 0 0"></p>
+
+        <div class="grid-2">
+          <div class="feed-panel">
+            <div class="feed-title">
+              <span>Live Withdrawals</span>
+              <span id="withdrawalCount" class="muted">0</span>
+            </div>
+            <div id="withdrawalsList" class="tx-list"></div>
+          </div>
+
+          <div class="feed-panel">
+            <div class="feed-title">
+              <span>Live Investments</span>
+              <span id="investmentCount" class="muted">0</span>
+            </div>
+            <div id="investmentsList" class="tx-list"></div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section id="adminTokenCard" class="card hidden">
@@ -275,7 +394,6 @@
       <div id="tokenList" style="margin-top:16px"></div>
     </section>
 
-    <!-- Live Dogecoin (DOGE/USD) TradingView Chart -->
     <section id="dogeChartCard" class="card">
       <div class="row" style="justify-content:space-between;align-items:center">
         <div>
@@ -313,8 +431,108 @@
     const adminTokenCard = document.getElementById("adminTokenCard");
     const welcomeHeading = document.getElementById("welcomeHeading");
     const authError = document.getElementById("authError");
+    const streamStatus = document.getElementById("streamStatus");
+    const withdrawalsList = document.getElementById("withdrawalsList");
+    const investmentsList = document.getElementById("investmentsList");
+
+    let eventSource = null;
+    const feedItems = [];
 
     const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    function setStreamState(connected, label) {
+      streamStatus.classList.toggle("connected", connected);
+      streamStatus.innerHTML = `<span class="live-dot"></span>${esc(label)}`;
+    }
+
+    function renderFeeds() {
+      const withdrawals = feedItems.filter((x) => x.kind === "withdrawal" || x.kind === "cashout").slice(0, 10);
+      const investments = feedItems.filter((x) => x.kind === "investment").slice(0, 10);
+
+      document.getElementById("withdrawalCount").textContent = String(withdrawals.length);
+      document.getElementById("investmentCount").textContent = String(investments.length);
+
+      withdrawalsList.innerHTML = withdrawals.length
+        ? withdrawals.map((item) => {
+            const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
+            return `
+              <div class="tx-item">
+                <div>
+                  <strong>${esc(item.person || "Member")}</strong><span class="badge">Withdrawal</span>
+                  ${time ? `<div class="muted">${esc(time)}</div>` : ""}
+                </div>
+                <div class="amt-withdrawal">-$${fmt(item.amount)}</div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="muted">No recent withdrawals.</div>`;
+
+      investmentsList.innerHTML = investments.length
+        ? investments.map((item) => {
+            const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
+            const label = item.ticker ? `${esc(item.ticker)} Invested` : "Invested";
+            return `
+              <div class="tx-item">
+                <div>
+                  <strong>${esc(item.person || "Member")}</strong><span class="badge">${label}</span>
+                  ${time ? `<div class="muted">${esc(time)}</div>` : ""}
+                </div>
+                <div class="amt-investment">$${fmt(item.amount)}</div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="muted">No recent investments.</div>`;
+    }
+
+    function upsertFeedItem(item) {
+      if (!item) return;
+      const idx = feedItems.findIndex((x) => String(x.id) === String(item.id));
+      if (idx >= 0) feedItems[idx] = item;
+      else feedItems.unshift(item);
+      renderFeeds();
+    }
+
+    function refreshBalances() {
+      fetch("/api/me")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d?.account) return;
+          document.getElementById("statTotal").textContent = `$${fmt(d.account.total)}`;
+          document.getElementById("statCash").textContent = `$${fmt(d.account.cash)}`;
+          document.getElementById("statInvested").textContent = `$${fmt(d.account.invested)}`;
+        })
+        .catch(() => {});
+    }
+
+    function connectTransactionStream() {
+      if (eventSource) eventSource.close();
+      setStreamState(false, "Connecting");
+
+      eventSource = new EventSource("/api/transactions/stream");
+      eventSource.onopen = () => setStreamState(true, "Live");
+
+      eventSource.addEventListener("history", (e) => {
+        try {
+          const list = JSON.parse(e.data);
+          if (Array.isArray(list)) {
+            feedItems.length = 0;
+            feedItems.push(...list);
+            renderFeeds();
+          }
+        } catch {}
+      });
+
+      eventSource.onmessage = (e) => {
+        try {
+          const tx = JSON.parse(e.data);
+          upsertFeedItem(tx);
+          refreshBalances();
+        } catch {}
+      };
+
+      eventSource.onerror = () => setStreamState(false, "Reconnecting");
+    }
 
     async function renderSession(data) {
       authCard.classList.add("hidden");
@@ -324,16 +542,18 @@
         document.getElementById("statTotal").textContent = `$${fmt(data.account.total)}`;
         document.getElementById("statCash").textContent = `$${fmt(data.account.cash)}`;
         document.getElementById("statInvested").textContent = `$${fmt(data.account.invested)}`;
-        document.getElementById("holdingsBody").innerHTML = (data.account.holdings || []).map(h => `
+        document.getElementById("holdingsBody").innerHTML = (data.account.holdings || []).map((h) => `
           <tr>
-            <td><strong>${h.ticker}</strong> · ${h.name}</td>
-            <td>${h.asset_type}</td>
+            <td><strong>${esc(h.ticker)}</strong> · ${esc(h.name)}</td>
+            <td>${esc(h.asset_type)}</td>
             <td>${h.quantity}</td>
             <td>$${fmt(h.price)}</td>
             <td>$${fmt(h.market_value)}</td>
           </tr>
         `).join("");
       }
+      connectTransactionStream();
+
       if (data.user.role === "admin") {
         adminTokenCard.classList.remove("hidden");
         loadTokens();
@@ -347,13 +567,13 @@
       if (!res.ok) return;
       const { tokens } = await res.json();
       const el = document.getElementById("tokenList");
-      el.innerHTML = tokens.map(t => `
+      el.innerHTML = tokens.map((t) => `
         <div class="row" style="justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--line)">
           <div>
-            <strong>${t.display_name}</strong>
+            <strong>${esc(t.display_name)}</strong>
             <span class="muted"> · ${t.is_active ? "Active" : "Revoked"}</span>
           </div>
-          ${t.is_active ? `<button class="secondary" onclick="revokeToken(${t.id})">Revoke</button>` : ""}
+          ${t.is_active ? `<button class="secondary" onclick="revokeToken(${Number(t.id)})">Revoke</button>` : ""}
         </div>
       `).join("");
     }
@@ -362,6 +582,43 @@
       await fetch(`/api/admin/tokens/${id}/revoke`, { method: "POST" });
       loadTokens();
     };
+
+    function setActionMsg(text, ok = true) {
+      const el = document.getElementById("actionMessage");
+      el.style.color = ok ? "var(--ok)" : "var(--warn)";
+      el.textContent = text;
+    }
+
+    document.getElementById("withdrawForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const amount = Number(document.getElementById("withdrawAmount").value);
+      const res = await fetch("/api/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "withdrawal", amount })
+      });
+      const data = await res.json();
+      if (!res.ok) return setActionMsg(data.error || "Withdrawal failed.", false);
+      document.getElementById("withdrawAmount").value = "";
+      setActionMsg("Withdrawal submitted.");
+      refreshBalances();
+    });
+
+    document.getElementById("investForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const ticker = document.getElementById("investTicker").value;
+      const amount = Number(document.getElementById("investAmount").value);
+      const res = await fetch("/api/investments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticker, amount })
+      });
+      const data = await res.json();
+      if (!res.ok) return setActionMsg(data.error || "Investment failed.", false);
+      document.getElementById("investAmount").value = "";
+      setActionMsg(`Invested in ${ticker}.`);
+      refreshBalances();
+    });
 
     document.getElementById("tokenForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -418,11 +675,12 @@
     });
 
     document.getElementById("logoutBtn").addEventListener("click", async () => {
+      if (eventSource) eventSource.close();
       await fetch("/api/logout", { method: "POST" });
       location.reload();
     });
 
-    fetch("/api/me").then(r => r.ok ? r.json().then(renderSession) : null).catch(() => {});
+    fetch("/api/me").then((r) => (r.ok ? r.json().then(renderSession) : null)).catch(() => {});
   </script>
 </body>
 </html>
