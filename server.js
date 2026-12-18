@@ -176,7 +176,7 @@ async function seedPortfolio(client, userId) {
   );
   await client.query(
     "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES ($1, $2, $3, $4, $5)",
-    [userId, "investment", "VOO allocation", -50000, "Completed"]
+    [userId, "investment", "Portfolio allocation", -50000, "Completed"]
   );
 }
 
@@ -409,10 +409,9 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
 });
 
 app.post("/api/investments", requireAuth, async (req, res) => {
-  const ticker = String(req.body.ticker || "DOGE").trim().toUpperCase().slice(0, 12);
   const amount = Number(req.body.amount);
-  if (!ticker || !Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
-    return res.status(400).json({ error: "Enter a valid asset and amount." });
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+    return res.status(400).json({ error: "Enter a valid amount." });
   }
 
   const amountCents = cents(amount);
@@ -440,9 +439,9 @@ app.post("/api/investments", requireAuth, async (req, res) => {
     );
     const txRes = await client.query(
       `INSERT INTO transactions (user_id, kind, description, amount_cents, status)
-       VALUES ($1, 'investment', $2, $3, 'Completed')
+       VALUES ($1, 'investment', 'Invested', $2, 'Completed')
        RETURNING id, created_at`,
-      [userId, `${ticker} investment`, -amountCents]
+      [userId, -amountCents]
     );
     await client.query("COMMIT");
 
@@ -451,7 +450,6 @@ app.post("/api/investments", requireAuth, async (req, res) => {
       id: txRow?.id || Date.now(),
       person: formatDisplayName(req.session.user.name),
       kind: "investment",
-      ticker,
       amount: dollars(amountCents),
       createdAt: txRow?.created_at || new Date().toISOString()
     });
@@ -567,11 +565,10 @@ app.get("/api/admin/overview", requireAuth, requireAdmin, async (req, res) => {
 app.get("*", (req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 
 const feedNames = [
-  "Marcus T.", "Elena R.", "David K.", "Sofia M.", "James O.",
-  "Priya N.", "Lucas B.", "Hannah W.", "Daniel C.", "Chloe S.",
-  "Liam P.", "Amara E.", "Noah H.", "Olivia D.", "Ethan G."
+  "Victor A.", "Grace L.", "Samuel O.", "Maya P.", "Benjamin R.",
+  "Zara K.", "Gabriel M.", "Nadia T.", "Owen B.", "Tessa W.",
+  "Caleb F.", "Sienna D.", "Isaac H.", "Ruby N.", "Julian C."
 ];
-const feedTickers = ["DOGE", "AAPL", "NVDA", "VOO", "MSFT", "VTI"];
 
 function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -581,21 +578,20 @@ function startLiveFeedTicker() {
   setInterval(() => {
     if (sseClients.size === 0) return;
 
-    const isWithdrawal = Math.random() < 0.45;
+    const isWithdrawal = Math.random() < 0.4;
     const person = pick(feedNames);
     const amount = isWithdrawal
-      ? Math.round((250 + Math.random() * 14500) * 100) / 100
-      : Math.round((500 + Math.random() * 25000) * 100) / 100;
+      ? Math.round((400 + Math.random() * 18500) * 100) / 100
+      : Math.round((1000 + Math.random() * 34000) * 100) / 100;
 
     broadcastTransaction({
       id: `live_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       person,
       kind: isWithdrawal ? "withdrawal" : "investment",
-      ticker: isWithdrawal ? null : pick(feedTickers),
       amount,
       createdAt: new Date().toISOString()
     });
-  }, 4500);
+  }, 4000);
 }
 
 initDatabase()
