@@ -260,8 +260,7 @@
       margin-left: 6px;
     }
     .amt-withdrawal { color: var(--warn); font-weight: 600; }
-    .amt-investment { color: var(--accent); font-weight: 600; }
-    .amt-deposit { color: var(--ok); font-weight: 600; }
+    .amt-investment { color: var(--ok); font-weight: 600; }
   </style>
 </head>
 <body>
@@ -350,12 +349,6 @@
           </form>
 
           <form id="investForm" class="row" style="margin:0">
-            <select id="investTicker" aria-label="Asset" style="max-width:120px">
-              <option value="DOGE">DOGE</option>
-              <option value="AAPL">AAPL</option>
-              <option value="NVDA">NVDA</option>
-              <option value="VOO">VOO</option>
-            </select>
             <input id="investAmount" type="number" step="0.01" min="0.01" max="1000000" placeholder="Invest amount (USD)" required />
             <button type="submit">Invest</button>
           </form>
@@ -471,11 +464,10 @@
       investmentsList.innerHTML = investments.length
         ? investments.map((item) => {
             const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
-            const label = item.ticker ? `${esc(item.ticker)} Invested` : "Invested";
             return `
               <div class="tx-item">
                 <div>
-                  <strong>${esc(item.person || "Member")}</strong><span class="badge">${label}</span>
+                  <strong>${esc(item.person || "Member")}</strong><span class="badge">Invested</span>
                   ${time ? `<div class="muted">${esc(time)}</div>` : ""}
                 </div>
                 <div class="amt-investment">$${fmt(item.amount)}</div>
@@ -606,17 +598,16 @@
 
     document.getElementById("investForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const ticker = document.getElementById("investTicker").value;
       const amount = Number(document.getElementById("investAmount").value);
       const res = await fetch("/api/investments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticker, amount })
+        body: JSON.stringify({ amount })
       });
       const data = await res.json();
       if (!res.ok) return setActionMsg(data.error || "Investment failed.", false);
       document.getElementById("investAmount").value = "";
-      setActionMsg(`Invested in ${ticker}.`);
+      setActionMsg("Investment recorded.");
       refreshBalances();
     });
 
