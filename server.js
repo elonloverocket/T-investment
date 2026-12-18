@@ -25,11 +25,17 @@ function formatDisplayName(fullName = "Investor") {
   return `${parts[0]} ${parts[parts.length - 1][0]}.`;
 }
 
+function mapFeedKind(dbKind) {
+  if (dbKind === "withdrawal") return "cashout";
+  if (dbKind === "invest") return "invested";
+  return "received";
+}
+
 function broadcastTransaction(tx) {
   const payload = JSON.stringify({
     id: tx.id,
     person: tx.person,
-    kind: tx.kind, // "received" | "cashout"
+    kind: tx.kind, // "received" | "invested" | "cashout"
     amount: Number(tx.amount),
     createdAt: tx.createdAt || new Date().toISOString()
   });
@@ -239,7 +245,7 @@ function getRecentFeedTransactions(limit = 8) {
     SELECT t.id, t.kind, t.amount_cents, t.created_at, u.name
     FROM transactions t
     JOIN users u ON u.id = t.user_id
-    WHERE t.kind IN ('deposit', 'withdrawal')
+    WHERE t.kind IN ('deposit', 'invest', 'withdrawal')
     ORDER BY t.id DESC
     LIMIT ?
     `,
@@ -249,7 +255,7 @@ function getRecentFeedTransactions(limit = 8) {
   return rows.map((r) => ({
     id: r.id,
     person: formatDisplayName(r.name),
-    kind: r.kind === "withdrawal" ? "cashout" : "received",
+    kind: mapFeedKind(r.kind),
     amount: dollars(Math.abs(r.amount_cents)),
     createdAt: r.created_at
   }));
@@ -371,23 +377,42 @@ app.get("/api/transactions/stream", requireAuth, (req, res) => {
 app.post("/api/demo-transactions", requireAuth, (req, res) => {
   const kind = String(req.body.kind || "");
   const amount = Number(req.body.amount);
-  if (!["deposit", "withdrawal"].includes(kind) || !Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+  if (!["deposit", "invest", "withdrawal"].includes(kind) || !Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
     return res.status(400).json({ error: "Enter a valid amount." });
   }
 
   const amountCents = cents(amount);
   const userId = req.session.user.id;
 
-  const bal = queryOne("SELECT cash_cents FROM balances WHERE user_id = ?", [userId]);
+  const bal = queryOne("SELECT cash_cents, invested_cents FROM balances WHERE user_id = ?", [userId]);
   if (kind === "withdrawal" && (!bal || bal.cash_cents < amountCents)) {
     return res.status(400).json({ error: "Insufficient cash balance." });
   }
+  if (kind === "invest" && (!bal || bal.cash_cents < amountCents)) {
+    return res.status(400).json({ error: "Insufficient cash balance to invest." });
+  }
 
-  const delta = kind === "deposit" ? amountCents : -amountCents;
-  db.run("UPDATE balances SET cash_cents = cash_cents + ? WHERE user_id = ?", [delta, userId]);
+  if (kind === "deposit") {
+    db.run("UPDATE balances SET cash_cents = cash_cents + ? WHERE user_id = ?", [amountCents, userId]);
+  } else if (kind === "invest") {
+    db.run(
+      "UPDATE balances SET cash_cents = cash_cents - ?, invested_cents = invested_cents + ? WHERE user_id = ?",
+      [amountCents, amountCents, userId]
+    );
+  } else {
+    db.run("UPDATE balances SET cash_cents = cash_cents - ? WHERE user_id = ?", [amountCents, userId]);
+  }
+
+  const description = kind === "withdrawal"
+    ? "Withdrawal X shares"
+    : kind === "invest"
+      ? "Invested value"
+      : "Fund wallet";
+  const signedCents = kind === "withdrawal" ? -amountCents : amountCents;
+
   db.run(
     "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES (?, ?, ?, ?, ?)",
-    [userId, kind, kind === "deposit" ? "Invested value" : "Withdraw X shares", delta, "Completed"]
+    [userId, kind, description, signedCents, "Completed"]
   );
   const txRow = queryOne("SELECT id, created_at FROM transactions WHERE rowid = last_insert_rowid()");
   saveDatabase();
@@ -395,7 +420,7 @@ app.post("/api/demo-transactions", requireAuth, (req, res) => {
   broadcastTransaction({
     id: txRow?.id || Date.now(),
     person: formatDisplayName(req.session.user.name),
-    kind: kind === "withdrawal" ? "cashout" : "received",
+    kind: mapFeedKind(kind),
     amount: dollars(amountCents),
     createdAt: txRow?.created_at || new Date().toISOString()
   });
