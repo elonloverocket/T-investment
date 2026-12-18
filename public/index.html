@@ -181,6 +181,15 @@
       font-family: ui-monospace, monospace;
       word-break: break-all;
     }
+    .tv-wrap {
+      height: 460px;
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      margin-top: 12px;
+      background: #0b0f16;
+    }
   </style>
 </head>
 <body>
@@ -264,6 +273,37 @@
       </form>
       <div id="issuedTokenOutput" class="token-box hidden"></div>
       <div id="tokenList" style="margin-top:16px"></div>
+    </section>
+
+    <!-- Live Dogecoin (DOGE/USD) TradingView Chart -->
+    <section id="dogeChartCard" class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div>
+          <h3 style="margin:0">DOGE / USD Live Chart</h3>
+          <p class="muted" style="margin:4px 0 0">Real-time Dogecoin market data powered by TradingView</p>
+        </div>
+      </div>
+      <div class="tv-wrap">
+        <div class="tradingview-widget-container" style="height:100%;width:100%">
+          <div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div>
+          <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
+          {
+            "autosize": true,
+            "symbol": "COINBASE:DOGEUSD",
+            "interval": "15",
+            "timezone": "Etc/UTC",
+            "theme": "dark",
+            "style": "1",
+            "locale": "en",
+            "allow_symbol_change": true,
+            "hide_side_toolbar": false,
+            "backgroundColor": "#0b0f16",
+            "gridColor": "rgba(35, 44, 59, 0.55)",
+            "support_host": "https://www.tradingview.com"
+          }
+          </script>
+        </div>
+      </div>
     </section>
   </main>
 
