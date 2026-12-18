@@ -328,4 +328,4 @@ initDatabase()
   .catch((err) => {
     console.error("Failed to initialize database:", err);
     process.exit(1);
-});
+  });
