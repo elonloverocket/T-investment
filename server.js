@@ -74,8 +74,8 @@ async function initDatabase() {
 
       CREATE TABLE IF NOT EXISTS balances (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-        cash_cents BIGINT NOT NULL DEFAULT 1000000,
-        invested_cents BIGINT NOT NULL DEFAULT 7250000
+        cash_cents BIGINT NOT NULL DEFAULT 5000000,
+        invested_cents BIGINT NOT NULL DEFAULT 0
       );
 
       CREATE TABLE IF NOT EXISTS holdings (
@@ -220,7 +220,7 @@ async function account(userId) {
     "SELECT cash_cents, invested_cents FROM balances WHERE user_id = $1",
     [userId]
   );
-  const balance = balRes.rows[0] || { cash_cents: 0, invested_cents: 0 };
+  const balance = balRes.rows[0] || { cash_cents: 5000000, invested_cents: 0 };
 
   const holdingsRes = await pool.query(
     "SELECT ticker, name, asset_type, quantity, price_cents FROM holdings WHERE user_id = $1 ORDER BY name",
@@ -383,7 +383,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
     const bal = balRes.rows[0];
     if (kind === "withdrawal" && (!bal || Number(bal.cash_cents) < amountCents)) {
       await client.query("ROLLBACK");
-      return res.status(400).json({ error: "Insufficient cash balance." });
+      return res.status(400).json({ error: "Insufficient available balance." });
     }
 
     await client.query(
@@ -445,7 +445,10 @@ app.post("/api/admin/tokens", requireAuth, requireAdmin, async (req, res) => {
     );
     const userId = userInsert.rows[0].id;
 
-    await client.query("INSERT INTO balances (user_id) VALUES ($1)", [userId]);
+    await client.query(
+      "INSERT INTO balances (user_id, cash_cents, invested_cents) VALUES ($1, 5000000, 0)",
+      [userId]
+    );
     await seedPortfolio(client, userId);
 
     const tokenInsert = await client.query(
