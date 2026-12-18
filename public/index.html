@@ -485,6 +485,16 @@ function formatLabel(kind) {
   return kind === 'cashout' ? 'Withdraw X shares' : 'Invested value';
 }
 
+function setFeedStatus(text, isError = false) {
+  const statusEl = document.querySelector('.feed-status span:last-child');
+  const dot = document.querySelector('.live-dot');
+  if (statusEl) statusEl.textContent = text;
+  if (dot) {
+    dot.style.background = isError ? '#f87171' : '#4ade80';
+    dot.style.boxShadow = isError ? '0 0 8px #f87171' : '0 0 8px #4ade80';
+  }
+}
+
 function notify(title, sub = '') {
   $('toastTitle').textContent = title;
   $('toastSub').textContent = sub;
@@ -548,14 +558,23 @@ function startLiveFeed() {
   updateClock();
   clockTimer = setInterval(updateClock, 1000);
   renderLiveFeed();
+  setFeedStatus('Connecting…');
 
   txStream = new EventSource('/api/transactions/stream');
+
+  txStream.addEventListener('open', () => {
+    setFeedStatus('Texas (CT)');
+  });
 
   txStream.addEventListener('history', (event) => {
     try {
       const rows = JSON.parse(event.data || '[]');
       rows.slice().reverse().forEach((row) => pushServerTransaction(row, false));
-    } catch (_) {}
+      renderLiveFeed();
+      setFeedStatus('Texas (CT)');
+    } catch (_) {
+      setFeedStatus('History parse error', true);
+    }
   });
 
   txStream.onmessage = (event) => {
@@ -566,7 +585,7 @@ function startLiveFeed() {
   };
 
   txStream.onerror = () => {
-    // EventSource reconnects automatically
+    setFeedStatus('Reconnecting…', true);
   };
 }
 
@@ -640,9 +659,9 @@ async function showApp(p) {
     me = d.user;
     account = d.account;
     $('userTag').textContent = `${me.name} · ${me.role}`;
+    startLiveFeed();
     const last = localStorage.getItem('lastPage') || p || 'dashboard';
     await page(last);
-    startLiveFeed();
   } catch (e) {
     authPage('login');
   }
@@ -726,7 +745,14 @@ async function page(p) {
   }
 
   $('view').innerHTML = html;
-  if (p === 'dashboard') renderLiveFeed();
+  if (p === 'dashboard') {
+    renderLiveFeed();
+    if (txStream && txStream.readyState === EventSource.OPEN) {
+      setFeedStatus('Texas (CT)');
+    } else if (txStream && txStream.readyState === EventSource.CONNECTING) {
+      setFeedStatus('Connecting…');
+    }
+  }
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
