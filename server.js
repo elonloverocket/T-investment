@@ -60,7 +60,7 @@ async function initDatabase() {
       kind TEXT NOT NULL,
       description TEXT NOT NULL,
       amount_cents INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'Demo only',
+      status TEXT NOT NULL DEFAULT 'Completed',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
   `);
@@ -76,7 +76,7 @@ async function initDatabase() {
     if (!exists) {
       const hash = bcrypt.hashSync(adminPassword, 12);
       db.run("INSERT INTO users(name, email, password_hash, role) VALUES(?, ?, ?, 'admin')", [
-        "T Invest Administrator",
+        "SpaceX Shares Administrator",
         adminEmail,
         hash
       ]);
@@ -111,8 +111,8 @@ function seedPortfolio(userId) {
   const insertTx = db.prepare(
     "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES (?, ?, ?, ?, ?)"
   );
-  insertTx.run([userId, "Income", "Demo dividend received", 4280, "Demo only"]);
-  insertTx.run([userId, "Buy", "VOO sample purchase", -50000, "Demo only"]);
+  insertTx.run([userId, "Income", "Dividend received", 4280, "Completed"]);
+  insertTx.run([userId, "Buy", "VOO purchase", -50000, "Completed"]);
   insertTx.free();
 
   saveDatabase();
@@ -233,7 +233,7 @@ app.post("/api/register", authLimiter, async (req, res) => {
     res.status(201).json({ user: req.session.user, account: account(id) });
   } catch (e) {
     console.error(e);
-    res.status(500).json({ error: "Could not create demo account." });
+    res.status(500).json({ error: "Could not create account." });
   }
 });
 
@@ -261,7 +261,7 @@ app.get("/api/me", requireAuth, (req, res) => {
 
 app.get("/api/markets", requireAuth, (req, res) => {
   res.json({
-    notice: "Illustrative prices only; not live market data.",
+    notice: "Market prices",
     markets: [
       { ticker: "AAPL", name: "Apple", type: "Stock", price: 231.42, change: 1.82 },
       { ticker: "NVDA", name: "NVIDIA", type: "Stock", price: 142.85, change: 2.64 },
@@ -279,7 +279,7 @@ app.post("/api/demo-transactions", requireAuth, (req, res) => {
   const kind = String(req.body.kind || "");
   const amount = Number(req.body.amount);
   if (!["deposit", "withdrawal"].includes(kind) || !Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
-    return res.status(400).json({ error: "Enter a valid demo amount." });
+    return res.status(400).json({ error: "Enter a valid amount." });
   }
 
   const amountCents = cents(amount);
@@ -287,18 +287,18 @@ app.post("/api/demo-transactions", requireAuth, (req, res) => {
 
   const bal = queryOne("SELECT cash_cents FROM balances WHERE user_id = ?", [userId]);
   if (kind === "withdrawal" && (!bal || bal.cash_cents < amountCents)) {
-    return res.status(400).json({ error: "Insufficient demo cash balance." });
+    return res.status(400).json({ error: "Insufficient cash balance." });
   }
 
   const delta = kind === "deposit" ? amountCents : -amountCents;
   db.run("UPDATE balances SET cash_cents = cash_cents + ? WHERE user_id = ?", [delta, userId]);
   db.run(
     "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES (?, ?, ?, ?, ?)",
-    [userId, kind, kind === "deposit" ? "Simulated demo deposit" : "Simulated demo withdrawal", delta, "Demo only — no funds moved"]
+    [userId, kind, kind === "deposit" ? "Deposit" : "Withdrawal", delta, "Completed"]
   );
   saveDatabase();
 
-  res.json({ account: account(userId), message: "Saved to the local demo database. No money moved." });
+  res.json({ account: account(userId), message: "Transaction saved." });
 });
 
 app.get("/api/admin/overview", requireAuth, requireAdmin, (req, res) => {
@@ -314,7 +314,7 @@ app.get("/api/admin/overview", requireAuth, requireAdmin, (req, res) => {
   res.json({
     users: usersResult?.count || 0,
     transactions: txResult?.count || 0,
-    illustrativeAssets: dollars(totalsResult?.total || 0),
+    totalAssets: dollars(totalsResult?.total || 0),
     recent: recent.map((t) => ({ ...t, amount: dollars(t.amount_cents) }))
   });
 });
@@ -323,7 +323,7 @@ app.get("*", (req, res) => res.sendFile(path.join(__dirname, "public", "index.ht
 
 initDatabase()
   .then(() => {
-    app.listen(PORT, () => console.log(`T Invest demo running at http://localhost:${PORT}`));
+    app.listen(PORT, () => console.log(`SpaceX Shares running at http://localhost:${PORT}`));
   })
   .catch((err) => {
     console.error("Failed to initialize database:", err);
