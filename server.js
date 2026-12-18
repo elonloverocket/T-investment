@@ -13,9 +13,9 @@ const PORT = Number(process.env.PORT || 3000);
 app.set("trust proxy", 1);
 
 let db;
-// Point DATABASE_FILE to a Render Persistent Disk (e.g. /var/data/t-invest.sqlite) so users/passwords survive restarts
-const DB_FILE = path.resolve(process.env.DATABASE_FILE || "./data/t-invest.sqlite");
+const DB_FILE = process.env.DATABASE_FILE || "./data/t-invest.sqlite";
 
+// SSE clients connected to /api/transactions/stream
 const sseClients = new Set();
 
 function formatDisplayName(fullName = "Investor") {
@@ -25,17 +25,11 @@ function formatDisplayName(fullName = "Investor") {
   return `${parts[0]} ${parts[parts.length - 1][0]}.`;
 }
 
-function mapFeedKind(dbKind) {
-  if (dbKind === "withdrawal") return "cashout";
-  if (dbKind === "invest") return "invested";
-  return "received";
-}
-
 function broadcastTransaction(tx) {
   const payload = JSON.stringify({
     id: tx.id,
     person: tx.person,
-    kind: tx.kind, // "received" | "invested" | "cashout"
+    kind: tx.kind, // "received" | "cashout"
     amount: Number(tx.amount),
     createdAt: tx.createdAt || new Date().toISOString()
   });
@@ -53,12 +47,9 @@ function saveDatabase() {
 
 async function initDatabase() {
   const SQL = await initSqlJs();
-  fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+  fs.mkdirSync(path.dirname(path.resolve(DB_FILE)), { recursive: true });
 
-  const existed = fs.existsSync(DB_FILE);
-  console.log(existed ? `Loaded SQLite DB from ${DB_FILE}` : `Creating new SQLite DB at ${DB_FILE}`);
-
-  if (existed) {
+  if (fs.existsSync(DB_FILE)) {
     const fileBuffer = fs.readFileSync(DB_FILE);
     db = new SQL.Database(fileBuffer);
   } else {
@@ -245,7 +236,7 @@ function getRecentFeedTransactions(limit = 8) {
     SELECT t.id, t.kind, t.amount_cents, t.created_at, u.name
     FROM transactions t
     JOIN users u ON u.id = t.user_id
-    WHERE t.kind IN ('deposit', 'invest', 'withdrawal')
+    WHERE t.kind IN ('deposit', 'withdrawal')
     ORDER BY t.id DESC
     LIMIT ?
     `,
@@ -255,7 +246,7 @@ function getRecentFeedTransactions(limit = 8) {
   return rows.map((r) => ({
     id: r.id,
     person: formatDisplayName(r.name),
-    kind: mapFeedKind(r.kind),
+    kind: r.kind === "withdrawal" ? "cashout" : "received",
     amount: dollars(Math.abs(r.amount_cents)),
     createdAt: r.created_at
   }));
@@ -310,22 +301,6 @@ app.post("/api/login", authLimiter, async (req, res) => {
   });
 });
 
-// TEMPORARY RECOVERY ROUTE: remove after resetting your password and redeploying
-app.post("/api/dev-reset-password", authLimiter, async (req, res) => {
-  const email = String(req.body.email || "").trim().toLowerCase();
-  const password = String(req.body.password || "");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 10) {
-    return res.status(400).json({ error: "Enter a valid email and 10+ character password." });
-  }
-  const user = queryOne("SELECT id FROM users WHERE email = ?", [email]);
-  if (!user) return res.status(404).json({ error: "User not found." });
-
-  const hash = await bcrypt.hash(password, 12);
-  db.run("UPDATE users SET password_hash = ? WHERE id = ?", [hash, user.id]);
-  saveDatabase();
-  res.json({ ok: true, message: "Password updated." });
-});
-
 app.post("/api/logout", (req, res) => req.session.destroy(() => res.json({ ok: true })));
 
 app.get("/api/me", requireAuth, (req, res) => {
@@ -348,15 +323,11 @@ app.get("/api/markets", requireAuth, (req, res) => {
   });
 });
 
-app.get("/api/transactions/recent", requireAuth, (req, res) => {
-  res.json({ transactions: getRecentFeedTransactions(8) });
-});
-
+// Authenticated SSE stream for live received & cash-out events
 app.get("/api/transactions/stream", requireAuth, (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");
-  res.setHeader("X-Accel-Buffering", "no");
   res.flushHeaders?.();
 
   const history = getRecentFeedTransactions(8);
@@ -377,42 +348,23 @@ app.get("/api/transactions/stream", requireAuth, (req, res) => {
 app.post("/api/demo-transactions", requireAuth, (req, res) => {
   const kind = String(req.body.kind || "");
   const amount = Number(req.body.amount);
-  if (!["deposit", "invest", "withdrawal"].includes(kind) || !Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+  if (!["deposit", "withdrawal"].includes(kind) || !Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
     return res.status(400).json({ error: "Enter a valid amount." });
   }
 
   const amountCents = cents(amount);
   const userId = req.session.user.id;
 
-  const bal = queryOne("SELECT cash_cents, invested_cents FROM balances WHERE user_id = ?", [userId]);
+  const bal = queryOne("SELECT cash_cents FROM balances WHERE user_id = ?", [userId]);
   if (kind === "withdrawal" && (!bal || bal.cash_cents < amountCents)) {
     return res.status(400).json({ error: "Insufficient cash balance." });
   }
-  if (kind === "invest" && (!bal || bal.cash_cents < amountCents)) {
-    return res.status(400).json({ error: "Insufficient cash balance to invest." });
-  }
 
-  if (kind === "deposit") {
-    db.run("UPDATE balances SET cash_cents = cash_cents + ? WHERE user_id = ?", [amountCents, userId]);
-  } else if (kind === "invest") {
-    db.run(
-      "UPDATE balances SET cash_cents = cash_cents - ?, invested_cents = invested_cents + ? WHERE user_id = ?",
-      [amountCents, amountCents, userId]
-    );
-  } else {
-    db.run("UPDATE balances SET cash_cents = cash_cents - ? WHERE user_id = ?", [amountCents, userId]);
-  }
-
-  const description = kind === "withdrawal"
-    ? "Withdrawal X shares"
-    : kind === "invest"
-      ? "Invested value"
-      : "Fund wallet";
-  const signedCents = kind === "withdrawal" ? -amountCents : amountCents;
-
+  const delta = kind === "deposit" ? amountCents : -amountCents;
+  db.run("UPDATE balances SET cash_cents = cash_cents + ? WHERE user_id = ?", [delta, userId]);
   db.run(
     "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES (?, ?, ?, ?, ?)",
-    [userId, kind, description, signedCents, "Completed"]
+    [userId, kind, kind === "deposit" ? "Deposit" : "Withdrawal", delta, "Completed"]
   );
   const txRow = queryOne("SELECT id, created_at FROM transactions WHERE rowid = last_insert_rowid()");
   saveDatabase();
@@ -420,7 +372,7 @@ app.post("/api/demo-transactions", requireAuth, (req, res) => {
   broadcastTransaction({
     id: txRow?.id || Date.now(),
     person: formatDisplayName(req.session.user.name),
-    kind: mapFeedKind(kind),
+    kind: kind === "withdrawal" ? "cashout" : "received",
     amount: dollars(amountCents),
     createdAt: txRow?.created_at || new Date().toISOString()
   });
