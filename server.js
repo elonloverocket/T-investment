@@ -72,7 +72,7 @@ async function initDatabase() {
     );
     CREATE TABLE IF NOT EXISTS holdings (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       ticker TEXT NOT NULL,
       name TEXT NOT NULL,
       asset_type TEXT NOT NULL,
