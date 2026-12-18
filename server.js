@@ -342,10 +342,15 @@ app.get("/api/markets", requireAuth, (req, res) => {
   });
 });
 
+app.get("/api/transactions/recent", requireAuth, (req, res) => {
+  res.json({ transactions: getRecentFeedTransactions(8) });
+});
+
 app.get("/api/transactions/stream", requireAuth, (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
   res.flushHeaders?.();
 
   const history = getRecentFeedTransactions(8);
