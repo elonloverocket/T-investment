@@ -372,29 +372,32 @@ button:hover { opacity: 0.85; }
 </section>
 
 <section id="auth" class="auth" style="display:none">
-  <div class="authbox">
+  <form class="authbox" id="authForm" onsubmit="event.preventDefault(); submitAuth();">
     <div class="brand"><span class="mark">X</span><span>SPACEX SHARES</span></div>
     <h1 id="authTitle">Welcome</h1>
     <p id="authSub">Sign in to your account.</p>
     <div id="nameField" class="field" style="display:none">
-      <label>Full name</label>
-      <input id="name" placeholder="Your name">
+      <label for="name">Full name</label>
+      <input id="name" autocomplete="name" placeholder="Your name">
     </div>
     <div class="field">
-      <label>Email address</label>
-      <input id="email" type="email" placeholder="you@example.com">
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="email" placeholder="you@example.com">
     </div>
     <div class="field">
-      <label>Password</label>
-      <input id="password" type="password" placeholder="At least 10 characters">
+      <label for="password">Password</label>
+      <div style="display:flex; gap:8px;">
+        <input id="password" type="password" autocomplete="current-password" placeholder="At least 10 characters">
+        <button type="button" class="secondary" id="togglePwBtn" onclick="togglePassword()">Show</button>
+      </div>
     </div>
-    <button class="submit" id="authSubmit" onclick="submitAuth()">Continue</button>
+    <button type="submit" class="submit" id="authSubmit">Continue</button>
     <div class="error" id="authError"></div>
     <div class="switch">
       <span id="switchText">New here?</span> <a id="switchLink" onclick="authPage('register')">Create Account</a>
     </div>
     <div class="switch"><a onclick="showLanding()">← Back to home</a></div>
-  </div>
+  </form>
 </section>
 
 <section id="app" class="app">
@@ -435,6 +438,14 @@ let toastTimer = null;
 const liveFeedItems = [];
 
 const $ = (id) => document.getElementById(id);
+
+function togglePassword() {
+  const input = $('password');
+  const btn = $('togglePwBtn');
+  const reveal = input.type === 'password';
+  input.type = reveal ? 'text' : 'password';
+  if (btn) btn.textContent = reveal ? 'Hide' : 'Show';
+}
 
 function parseUtcDate(value) {
   if (!value) return new Date();
@@ -596,6 +607,9 @@ function authPage(m) {
     ? 'Sign in to explore your SpaceX Shares workspace.'
     : 'Create your investor profile.';
   $('nameField').style.display = m === 'register' ? 'block' : 'none';
+  $('password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+  $('password').type = 'password';
+  if ($('togglePwBtn')) $('togglePwBtn').textContent = 'Show';
   $('authSubmit').textContent = m === 'login' ? 'Log in' : 'Create Account';
   $('switchText').textContent = m === 'login' ? 'New to SpaceX Shares?' : 'Already registered?';
   $('switchLink').textContent = m === 'login' ? 'Create Account' : 'Log in';
