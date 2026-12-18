@@ -424,26 +424,27 @@ button:hover { opacity: 0.85; }
 
 <script>
 const TEXAS_TZ = 'America/Chicago';
-const PEOPLE = [
-  'Olivia Martinez', 'Liam Johnson', 'Noah Davis', 'Emma Wilson',
-  'Ethan Brown', 'Ava Garcia', 'Mason Taylor', 'Sophia Anderson',
-  'Lucas Thomas', 'Isabella Moore', 'Logan Jackson', 'Mia White',
-  'Benjamin Harris', 'Charlotte Martin', 'Elijah Thompson', 'Amelia Clark',
-  'Daniel Rodriguez', 'Harper Lewis', 'Matthew Lee', 'Evelyn Walker'
-];
 
 let mode = 'login';
 let me = null;
 let account = null;
 let markets = [];
-let feedTimer = null;
+let txStream = null;
 let clockTimer = null;
 let toastTimer = null;
-let nameCursor = 0;
-let actionCursor = 0;
 const liveFeedItems = [];
 
 const $ = (id) => document.getElementById(id);
+
+function parseUtcDate(value) {
+  if (!value) return new Date();
+  const str = String(value);
+  const normalized = !str.endsWith('Z') && !/[+-]\d{2}:?\d{2}$/.test(str)
+    ? str.replace(' ', 'T') + 'Z'
+    : str;
+  const dt = new Date(normalized);
+  return Number.isNaN(dt.getTime()) ? new Date() : dt;
+}
 
 function texasTimeString(date = new Date()) {
   return new Intl.DateTimeFormat('en-US', {
@@ -469,6 +470,10 @@ function money(n) {
   });
 }
 
+function formatLabel(kind) {
+  return kind === 'cashout' ? 'Withdraw X shares' : 'Invested value';
+}
+
 function notify(title, sub = '') {
   $('toastTitle').textContent = title;
   $('toastSub').textContent = sub;
@@ -479,57 +484,50 @@ function notify(title, sub = '') {
   }, 4200);
 }
 
-function pickPerson() {
-  const recent = new Set(liveFeedItems.slice(0, 4).map((x) => x.person));
-  let candidate = PEOPLE[nameCursor % PEOPLE.length];
-  nameCursor++;
-  let guard = 0;
-  while (recent.has(candidate) && guard < PEOPLE.length) {
-    candidate = PEOPLE[nameCursor % PEOPLE.length];
-    nameCursor++;
-    guard++;
-  }
-  return candidate;
-}
-
-function nextLiveTransaction() {
-  const person = pickPerson();
-  const kind = (actionCursor++ % 2 === 0) ? 'received' : 'cashout';
-  const amount = kind === 'received'
-    ? Math.floor(Math.random() * 6800) + 650
-    : Math.floor(Math.random() * 4400) + 400;
+function pushServerTransaction(tx, showToast = true) {
+  const kind = tx.kind === 'cashout' ? 'cashout' : 'received';
+  const isOut = kind === 'cashout';
+  const amount = Number(tx.amount) || 0;
+  const person = String(tx.person || 'Investor');
+  const time = texasTimeString(parseUtcDate(tx.createdAt));
 
   const entry = {
-    id: Date.now() + '-' + nameCursor,
+    id: tx.id || `${Date.now()}-${Math.random()}`,
     person,
     kind,
     amount,
-    time: texasTimeString()
+    time
   };
+
+  if (liveFeedItems.some((item) => String(item.id) === String(entry.id))) return;
 
   liveFeedItems.unshift(entry);
   if (liveFeedItems.length > 8) liveFeedItems.pop();
 
   renderLiveFeed();
-  notify(
-    kind === 'received'
-      ? `${person} received ${money(amount)}`
-      : `${person} cashed out ${money(amount)}`,
-    `Texas Time · ${entry.time}`
-  );
+  if (showToast) {
+    notify(
+      `${person} · ${formatLabel(kind)} ${isOut ? '-' : '+'}${money(amount)}`,
+      `Texas Time · ${time}`
+    );
+  }
 }
 
 function renderLiveFeed() {
   const el = $('liveFeedList');
   if (!el) return;
+  if (!liveFeedItems.length) {
+    el.innerHTML = `<li class="feed-row"><div class="feed-meta">Waiting for live transactions…</div></li>`;
+    return;
+  }
   el.innerHTML = liveFeedItems.map((item) => {
-    const isRec = item.kind === 'received';
+    const isOut = item.kind === 'cashout';
     return `<li class="feed-row">
       <div>
         <div class="feed-name">${item.person}</div>
-        <div class="feed-meta">${isRec ? 'Received funds' : 'Cashed out'} · ${item.time}</div>
+        <div class="feed-meta">${formatLabel(item.kind)} · ${item.time}</div>
       </div>
-      <div class="feed-amount ${isRec ? 'received' : 'cashout'}">${isRec ? '+' : '-'}${money(item.amount)}</div>
+      <div class="feed-amount ${isOut ? 'cashout' : 'received'}">${isOut ? '-' : '+'}${money(item.amount)}</div>
     </li>`;
   }).join('');
 }
@@ -538,20 +536,32 @@ function startLiveFeed() {
   stopLiveFeed();
   updateClock();
   clockTimer = setInterval(updateClock, 1000);
+  renderLiveFeed();
 
-  if (!liveFeedItems.length) {
-    nextLiveTransaction();
-    nextLiveTransaction();
-  }
+  txStream = new EventSource('/api/transactions/stream');
 
-  feedTimer = setInterval(() => {
-    nextLiveTransaction();
-  }, 6500);
+  txStream.addEventListener('history', (event) => {
+    try {
+      const rows = JSON.parse(event.data || '[]');
+      rows.slice().reverse().forEach((row) => pushServerTransaction(row, false));
+    } catch (_) {}
+  });
+
+  txStream.onmessage = (event) => {
+    try {
+      const tx = JSON.parse(event.data);
+      pushServerTransaction(tx, true);
+    } catch (_) {}
+  };
+
+  txStream.onerror = () => {
+    // EventSource reconnects automatically
+  };
 }
 
 function stopLiveFeed() {
-  if (feedTimer) { clearInterval(feedTimer); feedTimer = null; }
   if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+  if (txStream) { txStream.close(); txStream = null; }
 }
 
 async function api(url, opts = {}) {
@@ -649,7 +659,7 @@ function liveFeedCard() {
     <div class="feed-head">
       <div>
         <div class="label">LIVE TRANSACTIONS</div>
-        <h3 style="font-size:18px;font-weight:600;margin-top:2px;">Received & Cash-Out Feed</h3>
+        <h3 style="font-size:18px;font-weight:600;margin-top:2px;">Invested Value & Withdrawals</h3>
       </div>
       <div class="feed-status"><span class="live-dot"></span><span>Texas (CT)</span></div>
     </div>
