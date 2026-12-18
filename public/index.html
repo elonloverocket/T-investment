@@ -1,722 +1,388 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>XSHARES</title>
-<style>
-:root {
-  --bg: #000000;
-  --surface: #0a0a0a;
-  --card: #111111;
-  --border: #222222;
-  --text: #ffffff;
-  --muted: #888888;
-}
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  overflow-x: hidden;
-}
-button, input { font: inherit; }
-button {
-  cursor: pointer;
-  border: 0;
-  border-radius: 4px;
-  padding: 12px 20px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  transition: opacity 0.2s;
-}
-button:hover { opacity: 0.85; }
-.primary { background: #fff; color: #000; }
-.secondary { background: transparent; color: #fff; border: 1px solid #333; }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XSHARES — Client Portal</title>
+  <style>
+    :root {
+      --bg: #090c10;
+      --panel: #11161f;
+      --line: #232c3b;
+      --text: #f3f6fa;
+      --muted: #9aa7b8;
+      --accent: #e82127;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
 
-.banner {
-  background: #111;
-  color: #888;
-  text-align: center;
-  padding: 8px;
-  font-size: 11px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-}
+    .road-stage {
+      position: relative;
+      height: 220px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #06090e 0%, #101824 58%, #18202b 100%);
+      border-bottom: 1px solid var(--line);
+    }
+    .city-skyline {
+      position: absolute;
+      left: 0; right: 0; bottom: 72px;
+      height: 68px;
+      opacity: 0.35;
+      background:
+        repeating-linear-gradient(
+          90deg,
+          #1d2736 0 26px,
+          transparent 26px 38px,
+          #253245 38px 58px,
+          transparent 58px 74px,
+          #18212e 74px 110px,
+          transparent 110px 124px
+        );
+      animation: skylineMove 24s linear infinite;
+    }
+    @keyframes skylineMove {
+      from { transform: translateX(0); }
+      to { transform: translateX(-124px); }
+    }
+    .horizon-glow {
+      position: absolute;
+      inset: auto 0 68px 0;
+      height: 75px;
+      background: radial-gradient(ellipse at 62% 100%, rgba(232, 33, 39, 0.16), transparent 70%);
+      pointer-events: none;
+    }
+    .road {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      height: 78px;
+      background: linear-gradient(180deg, #1b2029 0%, #10141a 100%);
+      border-top: 2px solid rgba(255,255,255,0.18);
+    }
+    .lane-dashes {
+      position: absolute;
+      left: 0; right: 0; top: 37px;
+      height: 4px;
+      background: repeating-linear-gradient(
+        90deg,
+        rgba(255,255,255,0.6) 0 46px,
+        transparent 46px 100px
+      );
+      animation: roadMove 0.9s linear infinite;
+    }
+    @keyframes roadMove {
+      from { transform: translateX(0); }
+      to { transform: translateX(-100px); }
+    }
+    .tesla-wrap {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 290px;
+      animation: suspension 2.1s ease-in-out infinite;
+    }
+    @keyframes suspension {
+      0%, 100% { transform: translateX(-50%) translateY(0); }
+      50% { transform: translateX(-50%) translateY(-2.5px); }
+    }
+    .headlight-beam {
+      position: absolute;
+      right: -165px;
+      bottom: 12px;
+      width: 190px;
+      height: 48px;
+      background: linear-gradient(90deg, rgba(226, 242, 255, 0.34), transparent);
+      clip-path: polygon(0 45%, 100% 0, 100% 100%, 0 72%);
+      pointer-events: none;
+    }
+    .wheel-spin {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: wheelSpin 0.42s linear infinite;
+    }
+    @keyframes wheelSpin {
+      to { transform: rotate(360deg); }
+    }
 
-.landing { min-height: 100vh; position: relative; }
-.nav {
-  height: 70px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 6vw;
-  border-bottom: 1px solid #111;
-  position: sticky;
-  top: 0;
-  background: rgba(0,0,0,0.85);
-  backdrop-filter: blur(12px);
-  z-index: 100;
-}
-.brand { display: flex; align-items: center; gap: 12px; font-weight: 700; letter-spacing: 2px; font-size: 15px; }
-.mark {
-  width: 36px; height: 36px;
-  background: #000;
-  color: #fff;
-  display: grid; place-items: center;
-  font-weight: 800;
-  font-size: 24px;
-  border-radius: 50%;
-  border: 2px solid #fff;
-  box-shadow: 0 0 8px rgba(255,255,255,0.3);
-  letter-spacing: -1px;
-}
-.nav-actions { display: flex; gap: 12px; }
-
-.hero {
-  min-height: 90vh;
-  display: flex;
-  align-items: center;
-  padding: 0 8vw;
-  background: radial-gradient(circle at 70% 30%, #1a1a1a, #000 60%);
-  position: relative;
-  overflow: hidden;
-}
-.hero-content { max-width: 640px; z-index: 2; }
-.kicker { color: #aaa; font-size: 12px; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 16px; }
-.hero h1 { font-size: clamp(48px, 7vw, 84px); line-height: 0.95; font-weight: 600; letter-spacing: -2px; margin-bottom: 20px; }
-.hero p { color: #aaa; font-size: 18px; max-width: 520px; margin-bottom: 32px; }
-.hero-actions { display: flex; gap: 16px; }
-
-.rocket-container {
-  position: absolute;
-  right: 8%;
-  bottom: 10%;
-  width: 120px;
-  height: 280px;
-  z-index: 1;
-}
-.rocket {
-  position: absolute;
-  width: 40px;
-  height: 120px;
-  background: linear-gradient(to bottom, #ffffff 0%, #dddddd 40%, #aaaaaa 100%);
-  border-radius: 20px 20px 8px 8px;
-  left: 40px;
-  bottom: 0;
-  animation: launch 6s ease-in-out infinite;
-  box-shadow: 0 0 20px rgba(255,255,255,0.3);
-}
-.rocket::before {
-  content: '';
-  position: absolute;
-  top: -30px;
-  left: 5px;
-  width: 0;
-  height: 0;
-  border-left: 15px solid transparent;
-  border-right: 15px solid transparent;
-  border-bottom: 30px solid #ffffff;
-}
-.rocket::after {
-  content: '';
-  position: absolute;
-  bottom: -40px;
-  left: 8px;
-  width: 24px;
-  height: 50px;
-  background: linear-gradient(to top, #ff6a00, #ffcc00, transparent);
-  border-radius: 0 0 12px 12px;
-  animation: flame 0.15s infinite alternate;
-  filter: blur(2px);
-}
-.fin {
-  position: absolute;
-  bottom: 10px;
-  width: 0;
-  height: 0;
-  border-style: solid;
-}
-.fin-left {
-  left: -18px;
-  border-width: 0 18px 40px 0;
-  border-color: transparent #cccccc transparent transparent;
-}
-.fin-right {
-  right: -18px;
-  border-width: 0 0 40px 18px;
-  border-color: transparent transparent #cccccc transparent;
-}
-
-@keyframes launch {
-  0% { transform: translateY(0) rotate(0deg); }
-  40% { transform: translateY(-180px) rotate(-5deg); }
-  60% { transform: translateY(-200px) rotate(3deg); }
-  100% { transform: translateY(0) rotate(0deg); }
-}
-@keyframes flame {
-  from { height: 40px; opacity: 0.8; }
-  to { height: 60px; opacity: 1; }
-}
-
-.features { padding: 100px 8vw; }
-.features h2 { font-size: 42px; font-weight: 500; margin-bottom: 40px; }
-.feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
-.feature {
-  background: var(--card);
-  border: 1px solid var(--border);
-  padding: 32px;
-  border-radius: 8px;
-}
-.feature b { display: block; font-size: 18px; margin-bottom: 8px; }
-.feature p { color: #888; font-size: 14px; }
-
-.auth {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  background: #000;
-  padding: 20px;
-}
-.authbox {
-  background: #0a0a0a;
-  border: 1px solid #222;
-  border-radius: 12px;
-  padding: 40px 32px;
-  width: min(420px, 100%);
-}
-.authbox h1 { font-size: 32px; font-weight: 500; margin: 24px 0 8px; }
-.authbox p { color: #888; margin-bottom: 24px; }
-.field { margin-bottom: 16px; }
-.field label { display: block; font-size: 13px; color: #aaa; margin-bottom: 6px; }
-.field input {
-  width: 100%;
-  background: #111;
-  border: 1px solid #333;
-  color: #fff;
-  padding: 14px;
-  border-radius: 6px;
-}
-.authbox .submit { width: 100%; margin-top: 8px; background: #fff; color: #000; }
-.switch { text-align: center; margin-top: 20px; font-size: 14px; color: #888; }
-.switch a { color: #fff; text-decoration: none; font-weight: 500; cursor: pointer; }
-.error { color: #ff6b6b; font-size: 13px; margin-top: 12px; min-height: 18px; }
-
-.app { display: none; min-height: 100vh; background: #000; }
-.side {
-  width: 240px;
-  background: #0a0a0a;
-  border-right: 1px solid #111;
-  padding: 24px 16px;
-  display: flex;
-  flex-direction: column;
-}
-.side a {
-  display: block;
-  padding: 12px 16px;
-  color: #aaa;
-  text-decoration: none;
-  border-radius: 6px;
-  margin: 4px 0;
-  font-size: 14px;
-  cursor: pointer;
-}
-.side a.active, .side a:hover { background: #111; color: #fff; }
-.main { flex: 1; }
-.top {
-  height: 64px;
-  border-bottom: 1px solid #111;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 32px;
-  background: #000;
-}
-.pill { background: #111; color: #aaa; padding: 6px 12px; border-radius: 20px; font-size: 11px; letter-spacing: 0.6px; }
-.content { padding: 40px 32px; max-width: 1400px; }
-.head h1 { font-size: 32px; font-weight: 500; }
-.muted { color: #666; font-size: 13px; }
-.cards { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 20px; margin: 24px 0; }
-.card {
-  background: #0a0a0a;
-  border: 1px solid #222;
-  border-radius: 12px;
-  padding: 24px;
-}
-.amount { font-size: 36px; font-weight: 600; margin: 12px 0; }
-.label { color: #888; font-size: 13px; }
-.positive { color: #4ade80; font-size: 13px; }
-.table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-.table th { text-align: left; color: #666; font-size: 11px; letter-spacing: 1px; padding: 12px 8px; border-bottom: 1px solid #222; }
-.table td { padding: 16px 8px; border-bottom: 1px solid #111; font-size: 14px; }
-.up { color: #4ade80; }
-.down { color: #f87171; }
-.marketgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-.market {
-  background: #0a0a0a;
-  border: 1px solid #222;
-  border-radius: 10px;
-  padding: 20px;
-}
-
-.feed-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.feed-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: #aaa;
-}
-.live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #4ade80;
-  box-shadow: 0 0 8px #4ade80;
-}
-.feed-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.feed-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: #111;
-  border: 1px solid #1e1e1e;
-}
-.feed-name { font-weight: 600; font-size: 14px; }
-.feed-meta { font-size: 12px; color: #888; margin-top: 2px; }
-.feed-amount { font-weight: 700; font-size: 14px; white-space: nowrap; }
-.feed-amount.received { color: #4ade80; }
-.feed-amount.cashout { color: #fbbf24; }
-
-.toast {
-  position: fixed;
-  bottom: 24px;
-  right: 24px;
-  background: #111;
-  color: #fff;
-  padding: 14px 18px;
-  border-radius: 10px;
-  display: none;
-  border: 1px solid #333;
-  box-shadow: 0 10px 30px rgba(0,0,0,0.65);
-  max-width: 340px;
-  z-index: 200;
-}
-.toast-title { font-size: 14px; font-weight: 600; }
-.toast-sub { font-size: 12px; color: #9ca3af; margin-top: 3px; }
-
-@media (max-width: 900px) {
-  .cards { grid-template-columns: 1fr; }
-  .side { width: 70px; }
-  .side a span, .side .brand span:last-child { display: none; }
-  .hero { padding: 60px 24px; }
-  .rocket-container { display: none; }
-  .content { padding: 24px; }
-}
-</style>
+    .container {
+      max-width: 980px;
+      margin: 30px auto;
+      padding: 0 18px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .stat {
+      background: #0b0f16;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    input {
+      flex: 1;
+      min-width: 190px;
+      background: #0b0f16;
+      border: 1px solid var(--line);
+      color: var(--text);
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 15px;
+    }
+    button {
+      background: var(--text);
+      color: #090c10;
+      border: 0;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--line);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-top: 1px solid var(--line);
+    }
+    .muted { color: var(--muted); font-size: 14px; }
+    .hidden { display: none; }
+    .token-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #0b0f16;
+      border: 1px dashed #3a4961;
+      font-family: ui-monospace, monospace;
+      word-break: break-all;
+    }
+  </style>
 </head>
 <body>
-<div class="banner">Powering Tomorrow, Investing in Innovation Today.</div>
-
-<section id="landing" class="landing">
-  <header class="nav">
-    <div class="brand"><span class="mark">X</span><span>SPACEX SHARES</span></div>
-    <div class="nav-actions">
-      <button class="secondary" onclick="authPage('login')">Log in</button>
-      <button class="primary" onclick="authPage('register')">Get started</button>
+  <header class="road-stage" aria-label="Highway animation">
+    <div class="city-skyline"></div>
+    <div class="horizon-glow"></div>
+    <div class="road"><div class="lane-dashes"></div></div>
+    <div class="tesla-wrap">
+      <div class="headlight-beam"></div>
+      <svg viewBox="0 0 320 96" width="290" height="87" role="img" aria-label="Tesla driving on highway">
+        <ellipse cx="160" cy="84" rx="132" ry="7" fill="rgba(0,0,0,0.65)" />
+        <path d="M24 62 L44 46 L96 42 L148 22 Q188 18 226 36 L292 48 Q306 52 306 64 L298 73 L268 73 A22 22 0 0 0 224 73 L96 73 A22 22 0 0 0 52 73 L28 73 Z"
+              fill="#d9dde3" />
+        <path d="M104 43 L150 26 Q183 24 215 39 L195 45 L108 45 Z" fill="#17202b" />
+        <rect x="24" y="54" width="12" height="6" rx="2" fill="#ff2a32" />
+        <rect x="292" y="53" width="11" height="5" rx="2" fill="#e8f4ff" />
+        <g class="wheel-spin">
+          <circle cx="246" cy="72" r="19" fill="#12161c" stroke="#485261" stroke-width="3" />
+          <circle cx="246" cy="72" r="9" fill="#2c3440" />
+          <line x1="246" y1="56" x2="246" y2="88" stroke="#9aa7b8" stroke-width="2" />
+          <line x1="230" y1="72" x2="262" y2="72" stroke="#9aa7b8" stroke-width="2" />
+        </g>
+        <g class="wheel-spin">
+          <circle cx="74" cy="72" r="19" fill="#12161c" stroke="#485261" stroke-width="3" />
+          <circle cx="74" cy="72" r="9" fill="#2c3440" />
+          <line x1="74" y1="56" x2="74" y2="88" stroke="#9aa7b8" stroke-width="2" />
+          <line x1="58" y1="72" x2="90" y2="72" stroke="#9aa7b8" stroke-width="2" />
+        </g>
+      </svg>
     </div>
   </header>
 
-  <div class="hero">
-    <div class="hero-content">
-      <div class="kicker">SPACEX SHARES</div>
-      <h1>Invest with clarity.</h1>
-      <p>Big dreams, bigger opportunities! Sharing blessings and spreading positivity. A little generosity can make a big difference.</p>
-      <div class="hero-actions">
-        <button class="primary" onclick="authPage('register')">Create Account</button>
-        <button class="secondary" onclick="authPage('login')">Log in</button>
+  <main class="container">
+    <section id="authCard" class="card">
+      <h1 style="margin-top:0">XSHARES Access</h1>
+      <p class="muted">Enter your assigned access token to continue.</p>
+      <form id="tokenForm" class="row">
+        <input id="tokenInput" type="password" placeholder="xs_..." autocomplete="off" required />
+        <button type="submit">Sign In with Token</button>
+      </form>
+      <p id="authError" class="muted" style="color:#ff6b70"></p>
+
+      <div style="margin-top:14px">
+        <button id="toggleAdminLogin" class="secondary" type="button">Administrator Sign-In</button>
       </div>
-    </div>
+      <form id="adminLoginForm" class="row hidden" style="margin-top:12px">
+        <input id="adminEmail" type="email" placeholder="Admin email" required />
+        <input id="adminPassword" type="password" placeholder="Admin password" required />
+        <button type="submit">Sign In</button>
+      </form>
+    </section>
 
-    <div class="rocket-container">
-      <div class="rocket">
-        <div class="fin fin-left"></div>
-        <div class="fin fin-right"></div>
+    <section id="portalCard" class="card hidden">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div>
+          <h2 id="welcomeHeading" style="margin:0">Welcome</h2>
+          <p class="muted" style="margin:6px 0 0">Portfolio overview</p>
+        </div>
+        <button id="logoutBtn" class="secondary" type="button">Sign Out</button>
       </div>
-    </div>
-  </div>
-
-  <section class="features">
-    <h2>Built for focus</h2>
-    <div class="feature-grid">
-      <div class="feature"><b>Portfolio</b><p>See holdings and account value in a single, uncluttered view.</p></div>
-      <div class="feature"><b>Markets</b><p>Browse stocks, ETFs, and digital assets.</p></div>
-      <div class="feature"><b>Activity</b><p>A clear timeline of deposits, withdrawals, and activity.</p></div>
-    </div>
-  </section>
-</section>
-
-<section id="auth" class="auth" style="display:none">
-  <div class="authbox">
-    <div class="brand"><span class="mark">X</span><span>SPACEX SHARES</span></div>
-    <h1 id="authTitle">Welcome</h1>
-    <p id="authSub">Sign in to your account.</p>
-    <div id="nameField" class="field" style="display:none">
-      <label>Full name</label>
-      <input id="name" placeholder="Your name">
-    </div>
-    <div class="field">
-      <label>Email address</label>
-      <input id="email" type="email" placeholder="you@example.com">
-    </div>
-    <div class="field">
-      <label>Password</label>
-      <input id="password" type="password" placeholder="At least 10 characters">
-    </div>
-    <button class="submit" id="authSubmit" onclick="submitAuth()">Continue</button>
-    <div class="error" id="authError"></div>
-    <div class="switch">
-      <span id="switchText">New here?</span> <a id="switchLink" onclick="authPage('register')">Create Account</a>
-    </div>
-    <div class="switch"><a onclick="showLanding()">← Back to home</a></div>
-  </div>
-</section>
-
-<section id="app" class="app">
-  <aside class="side">
-    <div class="brand"><span class="mark">X</span><span>SPACEX SHARES</span></div>
-    <a data-page="dashboard" class="active" onclick="page('dashboard')"><span>Overview</span></a>
-    <a data-page="portfolio" onclick="page('portfolio')"><span>Portfolio</span></a>
-    <a data-page="markets" onclick="page('markets')"><span>Markets</span></a>
-    <a data-page="activity" onclick="page('activity')"><span>Activity</span></a>
-    <a data-page="admin" onclick="page('admin')"><span>Admin</span></a>
-    <small id="userTag" style="margin-top:auto; color:#666; padding:16px 8px; font-size:12px;"></small>
-    <a onclick="logout()"><span>Sign out</span></a>
-  </aside>
-  <div class="main">
-    <header class="top">
-      <span id="crumb">Workspace / Overview</span>
-      <span class="pill" id="txClock">Texas (CT)</span>
-    </header>
-    <main class="content" id="view"></main>
-  </div>
-</section>
-
-<div class="toast" id="toast" aria-live="polite">
-  <div class="toast-title" id="toastTitle"></div>
-  <div class="toast-sub" id="toastSub"></div>
-</div>
-
-<script>
-const TEXAS_TZ = 'America/Chicago';
-const PEOPLE = [
-  'Olivia Martinez', 'Liam Johnson', 'Noah Davis', 'Emma Wilson',
-  'Ethan Brown', 'Ava Garcia', 'Mason Taylor', 'Sophia Anderson',
-  'Lucas Thomas', 'Isabella Moore', 'Logan Jackson', 'Mia White',
-  'Benjamin Harris', 'Charlotte Martin', 'Elijah Thompson', 'Amelia Clark',
-  'Daniel Rodriguez', 'Harper Lewis', 'Matthew Lee', 'Evelyn Walker'
-];
-
-let mode = 'login';
-let me = null;
-let account = null;
-let markets = [];
-let feedTimer = null;
-let clockTimer = null;
-let toastTimer = null;
-let nameCursor = 0;
-let actionCursor = 0;
-const liveFeedItems = [];
-
-const $ = (id) => document.getElementById(id);
-
-function texasTimeString(date = new Date()) {
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: TEXAS_TZ,
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: true,
-    timeZoneName: 'short'
-  }).format(date);
-}
-
-function updateClock() {
-  if ($('txClock')) $('txClock').textContent = 'Texas: ' + texasTimeString();
-}
-
-function money(n) {
-  return '$' + Number(n || 0).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-}
-
-function notify(title, sub = '') {
-  $('toastTitle').textContent = title;
-  $('toastSub').textContent = sub;
-  $('toast').style.display = 'block';
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    $('toast').style.display = 'none';
-  }, 4200);
-}
-
-function pickPerson() {
-  const recent = new Set(liveFeedItems.slice(0, 4).map((x) => x.person));
-  let candidate = PEOPLE[nameCursor % PEOPLE.length];
-  nameCursor++;
-  let guard = 0;
-  while (recent.has(candidate) && guard < PEOPLE.length) {
-    candidate = PEOPLE[nameCursor % PEOPLE.length];
-    nameCursor++;
-    guard++;
-  }
-  return candidate;
-}
-
-function nextLiveTransaction() {
-  const person = pickPerson();
-  const kind = (actionCursor++ % 2 === 0) ? 'received' : 'cashout';
-  const amount = kind === 'received'
-    ? Math.floor(Math.random() * 6800) + 650
-    : Math.floor(Math.random() * 4400) + 400;
-
-  const entry = {
-    id: Date.now() + '-' + nameCursor,
-    person,
-    kind,
-    amount,
-    time: texasTimeString()
-  };
-
-  liveFeedItems.unshift(entry);
-  if (liveFeedItems.length > 8) liveFeedItems.pop();
-
-  renderLiveFeed();
-  notify(
-    kind === 'received'
-      ? `${person} received ${money(amount)}`
-      : `${person} cashed out ${money(amount)}`,
-    `Texas Time · ${entry.time}`
-  );
-}
-
-function renderLiveFeed() {
-  const el = $('liveFeedList');
-  if (!el) return;
-  el.innerHTML = liveFeedItems.map((item) => {
-    const isRec = item.kind === 'received';
-    return `<li class="feed-row">
-      <div>
-        <div class="feed-name">${item.person}</div>
-        <div class="feed-meta">${isRec ? 'Received funds' : 'Cashed out'} · ${item.time}</div>
+      <div class="grid-3">
+        <div class="stat"><div class="muted">Total Balance</div><div id="statTotal" style="font-size:22px;font-weight:700;margin-top:4px">$0.00</div></div>
+        <div class="stat"><div class="muted">Cash Balance</div><div id="statCash" style="font-size:22px;font-weight:700;margin-top:4px">$0.00</div></div>
+        <div class="stat"><div class="muted">Invested</div><div id="statInvested" style="font-size:22px;font-weight:700;margin-top:4px">$0.00</div></div>
       </div>
-      <div class="feed-amount ${isRec ? 'received' : 'cashout'}">${isRec ? '+' : '-'}${money(item.amount)}</div>
-    </li>`;
-  }).join('');
-}
+      <table>
+        <thead>
+          <tr><th>Asset</th><th>Type</th><th>Qty</th><th>Price</th><th>Value</th></tr>
+        </thead>
+        <tbody id="holdingsBody"></tbody>
+      </table>
+    </section>
 
-function startLiveFeed() {
-  stopLiveFeed();
-  updateClock();
-  clockTimer = setInterval(updateClock, 1000);
+    <section id="adminTokenCard" class="card hidden">
+      <h3 style="margin-top:0">Issue User Access Token</h3>
+      <p class="muted">Create a token and assign the preferred name shown after login.</p>
+      <form id="issueTokenForm" class="row">
+        <input id="preferredNameInput" type="text" placeholder="Preferred display name" required />
+        <input id="expiresDaysInput" type="number" min="1" max="3650" value="30" placeholder="Days" style="max-width:140px" />
+        <button type="submit">Generate Token</button>
+      </form>
+      <div id="issuedTokenOutput" class="token-box hidden"></div>
+      <div id="tokenList" style="margin-top:16px"></div>
+    </section>
+  </main>
 
-  if (!liveFeedItems.length) {
-    nextLiveTransaction();
-    nextLiveTransaction();
-  }
+  <script>
+    const authCard = document.getElementById("authCard");
+    const portalCard = document.getElementById("portalCard");
+    const adminTokenCard = document.getElementById("adminTokenCard");
+    const welcomeHeading = document.getElementById("welcomeHeading");
+    const authError = document.getElementById("authError");
 
-  feedTimer = setInterval(() => {
-    nextLiveTransaction();
-  }, 6500);
-}
+    const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function stopLiveFeed() {
-  if (feedTimer) { clearInterval(feedTimer); feedTimer = null; }
-  if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
-}
-
-async function api(url, opts = {}) {
-  const r = await fetch(url, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }
-  });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'Request failed');
-  return data;
-}
-
-function toast(t) {
-  notify(t, texasTimeString());
-}
-
-function showLanding() {
-  stopLiveFeed();
-  $('landing').style.display = 'block';
-  $('auth').style.display = 'none';
-  $('app').style.display = 'none';
-}
-
-function authPage(m) {
-  stopLiveFeed();
-  mode = m;
-  $('landing').style.display = 'none';
-  $('auth').style.display = 'grid';
-  $('app').style.display = 'none';
-  $('authTitle').textContent = m === 'login' ? 'Welcome back' : 'Create your account';
-  $('authSub').textContent = m === 'login'
-    ? 'Sign in to explore your SpaceX Shares workspace.'
-    : 'Create your investor profile.';
-  $('nameField').style.display = m === 'register' ? 'block' : 'none';
-  $('authSubmit').textContent = m === 'login' ? 'Log in' : 'Create Account';
-  $('switchText').textContent = m === 'login' ? 'New to SpaceX Shares?' : 'Already registered?';
-  $('switchLink').textContent = m === 'login' ? 'Create Account' : 'Log in';
-  $('switchLink').onclick = () => authPage(m === 'login' ? 'register' : 'login');
-  $('authError').textContent = '';
-}
-
-async function submitAuth() {
-  try {
-    const body = { email: $('email').value, password: $('password').value };
-    if (mode === 'register') body.name = $('name').value;
-    const endpoint = mode === 'login' ? '/api/login' : '/api/register';
-    const data = await api(endpoint, { method: 'POST', body: JSON.stringify(body) });
-    me = data.user;
-    account = data.account;
-    await showApp('dashboard');
-  } catch (e) {
-    $('authError').textContent = e.message;
-  }
-}
-
-async function showApp(p) {
-  $('landing').style.display = 'none';
-  $('auth').style.display = 'none';
-  $('app').style.display = 'flex';
-  try {
-    const d = await api('/api/me');
-    me = d.user;
-    account = d.account;
-    $('userTag').textContent = `${me.name} · ${me.role}`;
-    const last = localStorage.getItem('lastPage') || p || 'dashboard';
-    await page(last);
-    startLiveFeed();
-  } catch (e) {
-    authPage('login');
-  }
-}
-
-async function logout() {
-  stopLiveFeed();
-  await api('/api/logout', { method: 'POST' });
-  me = null;
-  account = null;
-  showLanding();
-}
-
-function header(t, s) {
-  return `<div class="head"><div><div class="kicker">SpaceX Shares</div><h1>${t}</h1><div class="muted">${s}</div></div></div>`;
-}
-
-function summary() {
-  return `<div class="cards">
-    <div class="card"><div class="label">Total account value</div><div class="amount">${money(account.total)}</div><div class="positive">↗ Account value</div></div>
-    <div class="card"><div class="label">Available cash</div><div class="amount">${money(account.cash)}</div></div>
-    <div class="card"><div class="label">Invested value</div><div class="amount">${money(account.invested)}</div></div>
-  </div>`;
-}
-
-function liveFeedCard() {
-  return `<div class="card">
-    <div class="feed-head">
-      <div>
-        <div class="label">LIVE TRANSACTIONS</div>
-        <h3 style="font-size:18px;font-weight:600;margin-top:2px;">Received & Cash-Out Feed</h3>
-      </div>
-      <div class="feed-status"><span class="live-dot"></span><span>Texas (CT)</span></div>
-    </div>
-    <ul class="feed-list" id="liveFeedList"></ul>
-  </div>`;
-}
-
-async function page(p) {
-  localStorage.setItem('lastPage', p);
-  document.querySelectorAll('[data-page]').forEach((a) => {
-    a.classList.toggle('active', a.dataset.page === p);
-  });
-  const names = {
-    dashboard: 'Overview',
-    portfolio: 'Portfolio',
-    markets: 'Markets',
-    activity: 'Activity',
-    admin: 'Admin'
-  };
-  $('crumb').textContent = 'Workspace / ' + names[p];
-  account = (await api('/api/me')).account;
-
-  let html = '';
-  if (p === 'dashboard') {
-    html = header('Overview', 'Your workspace') + summary() + liveFeedCard();
-  } else if (p === 'portfolio') {
-    html = header('Portfolio', 'Your holdings') +
-      `<div class="card"><table class="table"><tr><th>Asset</th><th>Qty</th><th>Value</th></tr>` +
-      account.holdings.map((h) => `<tr><td><b>${h.name}</b> <span class="muted">${h.ticker}</span></td><td>${h.quantity}</td><td>${money(h.market_value)}</td></tr>`).join('') +
-      '</table></div>';
-  } else if (p === 'markets') {
-    if (!markets.length) markets = (await api('/api/markets')).markets;
-    html = header('Markets', 'Market prices') +
-      `<div class="marketgrid">` +
-      markets.map((m) => `<div class="market"><h3>${m.name}</h3><div class="muted">${m.ticker} · ${m.type}</div><div class="amount">${money(m.price)}</div><div class="${m.change >= 0 ? 'up' : 'down'}">${m.change >= 0 ? '+' : ''}${m.change}%</div></div>`).join('') +
-      '</div>';
-  } else if (p === 'activity') {
-    html = header('Activity', 'Transactions') +
-      `<div class="card"><table class="table"><tr><th>Type</th><th>Description</th><th>Amount</th></tr>` +
-      account.transactions.map((t) => `<tr><td>${t.kind}</td><td>${t.description}</td><td class="${t.amount >= 0 ? 'up' : 'down'}">${money(t.amount)}</td></tr>`).join('') +
-      '</table></div>';
-  } else if (p === 'admin') {
-    if (me.role !== 'admin') {
-      html = header('Admin', 'Access denied');
-    } else {
-      const d = await api('/api/admin/overview');
-      html = header('Admin overview', 'Overview') +
-        `<div class="cards"><div class="card"><div class="label">Investors</div><div class="amount">${d.users}</div></div><div class="card"><div class="label">Transactions</div><div class="amount">${d.transactions}</div></div><div class="card"><div class="label">Total assets</div><div class="amount">${money(d.totalAssets)}</div></div></div>`;
+    async function renderSession(data) {
+      authCard.classList.add("hidden");
+      portalCard.classList.remove("hidden");
+      welcomeHeading.textContent = `Welcome, ${data.user.name}`;
+      if (data.account) {
+        document.getElementById("statTotal").textContent = `$${fmt(data.account.total)}`;
+        document.getElementById("statCash").textContent = `$${fmt(data.account.cash)}`;
+        document.getElementById("statInvested").textContent = `$${fmt(data.account.invested)}`;
+        document.getElementById("holdingsBody").innerHTML = (data.account.holdings || []).map(h => `
+          <tr>
+            <td><strong>${h.ticker}</strong> · ${h.name}</td>
+            <td>${h.asset_type}</td>
+            <td>${h.quantity}</td>
+            <td>$${fmt(h.price)}</td>
+            <td>$${fmt(h.market_value)}</td>
+          </tr>
+        `).join("");
+      }
+      if (data.user.role === "admin") {
+        adminTokenCard.classList.remove("hidden");
+        loadTokens();
+      } else {
+        adminTokenCard.classList.add("hidden");
+      }
     }
-  }
 
-  $('view').innerHTML = html;
-  if (p === 'dashboard') renderLiveFeed();
-}
+    async function loadTokens() {
+      const res = await fetch("/api/admin/tokens");
+      if (!res.ok) return;
+      const { tokens } = await res.json();
+      const el = document.getElementById("tokenList");
+      el.innerHTML = tokens.map(t => `
+        <div class="row" style="justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--line)">
+          <div>
+            <strong>${t.display_name}</strong>
+            <span class="muted"> · ${t.is_active ? "Active" : "Revoked"}</span>
+          </div>
+          ${t.is_active ? `<button class="secondary" onclick="revokeToken(${t.id})">Revoke</button>` : ""}
+        </div>
+      `).join("");
+    }
 
-window.addEventListener('DOMContentLoaded', async () => {
-  updateClock();
-  try {
-    const d = await api('/api/me');
-    me = d.user;
-    account = d.account;
-    const last = localStorage.getItem('lastPage') || 'dashboard';
-    await showApp(last);
-  } catch (e) {
-    showLanding();
-  }
-});
-</script>
+    window.revokeToken = async (id) => {
+      await fetch(`/api/admin/tokens/${id}/revoke`, { method: "POST" });
+      loadTokens();
+    };
+
+    document.getElementById("tokenForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      authError.textContent = "";
+      const token = document.getElementById("tokenInput").value.trim();
+      const res = await fetch("/api/auth/token-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token })
+      });
+      const data = await res.json();
+      if (!res.ok) return (authError.textContent = data.error || "Sign-in failed.");
+      renderSession(data);
+    });
+
+    document.getElementById("toggleAdminLogin").addEventListener("click", () => {
+      document.getElementById("adminLoginForm").classList.toggle("hidden");
+    });
+
+    document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      authError.textContent = "";
+      const email = document.getElementById("adminEmail").value.trim();
+      const password = document.getElementById("adminPassword").value;
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (!res.ok) return (authError.textContent = data.error || "Admin sign-in failed.");
+      renderSession(data);
+    });
+
+    document.getElementById("issueTokenForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("preferredNameInput").value.trim();
+      const expiresInDays = Number(document.getElementById("expiresDaysInput").value || 30);
+      const res = await fetch("/api/admin/tokens", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, expiresInDays })
+      });
+      const data = await res.json();
+      const out = document.getElementById("issuedTokenOutput");
+      out.classList.remove("hidden");
+      out.textContent = res.ok
+        ? `Issued for ${data.displayName}: ${data.token}`
+        : (data.error || "Could not issue token.");
+      if (res.ok) {
+        document.getElementById("preferredNameInput").value = "";
+        loadTokens();
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+      await fetch("/api/logout", { method: "POST" });
+      location.reload();
+    });
+
+    fetch("/api/me").then(r => r.ok ? r.json().then(renderSession) : null).catch(() => {});
+  </script>
 </body>
 </html>
