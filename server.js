@@ -72,7 +72,7 @@ async function initDatabase() {
     );
     CREATE TABLE IF NOT EXISTS holdings (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       ticker TEXT NOT NULL,
       name TEXT NOT NULL,
       asset_type TEXT NOT NULL,
@@ -402,7 +402,7 @@ app.get("*", (req, res) => res.sendFile(path.join(__dirname, "public", "index.ht
 
 initDatabase()
   .then(() => {
-    app.listen(PORT, () => console.log(`SpaceX Shares running at http://localhost:${PORT}`));
+    app.listen(PORT, "0.0.0.0", () => console.log(`SpaceX Shares running at http://0.0.0.0:${PORT}`));
   })
   .catch((err) => {
     console.error("Failed to initialize database:", err);
