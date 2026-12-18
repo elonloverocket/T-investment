@@ -13,6 +13,7 @@ const PORT = Number(process.env.PORT || 3000);
 app.set("trust proxy", 1);
 
 let db;
+// Point DATABASE_FILE to a Render Persistent Disk (e.g. /var/data/t-invest.sqlite) so users/passwords survive restarts
 const DB_FILE = path.resolve(process.env.DATABASE_FILE || "./data/t-invest.sqlite");
 
 const sseClients = new Set();
