@@ -21,7 +21,7 @@ body {
   line-height: 1.5;
   overflow-x: hidden;
 }
-button, input { font: inherit; }
+button, input, select { font: inherit; }
 button {
   cursor: pointer;
   border: 0;
@@ -191,12 +191,12 @@ button:hover { opacity: 0.85; }
 .authbox p { color: #888; margin-bottom: 24px; }
 .field { margin-bottom: 16px; }
 .field label { display: block; font-size: 13px; color: #aaa; margin-bottom: 6px; }
-.field input {
+.field input, .field select {
   width: 100%;
   background: #111;
   border: 1px solid #333;
   color: #fff;
-  padding: 14px;
+  padding: 12px 14px;
   border-radius: 6px;
 }
 .authbox .submit { width: 100%; margin-top: 8px; background: #fff; color: #000; }
@@ -224,17 +224,19 @@ button:hover { opacity: 0.85; }
   cursor: pointer;
 }
 .side a.active, .side a:hover { background: #111; color: #fff; }
-.main { flex: 1; }
+.main { flex: 1; min-width: 0; }
 .top {
-  height: 64px;
+  min-height: 64px;
   border-bottom: 1px solid #111;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 32px;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 24px;
   background: #000;
 }
-.pill { background: #111; color: #aaa; padding: 6px 12px; border-radius: 20px; font-size: 11px; letter-spacing: 0.6px; }
+.pill { background: #111; color: #aaa; padding: 6px 12px; border-radius: 20px; font-size: 11px; letter-spacing: 0.4px; white-space: nowrap; }
 .content { padding: 40px 32px; max-width: 1400px; }
 .head h1 { font-size: 32px; font-weight: 500; }
 .muted { color: #666; font-size: 13px; }
@@ -260,6 +262,23 @@ button:hover { opacity: 0.85; }
   border-radius: 10px;
   padding: 20px;
 }
+
+.tx-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.tx-bar select, .tx-bar input {
+  background: #111;
+  border: 1px solid #333;
+  color: #fff;
+  padding: 10px 12px;
+  border-radius: 6px;
+  min-width: 160px;
+}
+.tx-msg { font-size: 13px; color: #4ade80; margin-bottom: 12px; min-height: 18px; }
+.tx-msg.err { color: #f87171; }
 
 .feed-head {
   display: flex;
@@ -324,11 +343,13 @@ button:hover { opacity: 0.85; }
 
 @media (max-width: 900px) {
   .cards { grid-template-columns: 1fr; }
-  .side { width: 70px; }
+  .side { width: 64px; padding: 16px 8px; }
   .side a span, .side .brand span:last-child { display: none; }
+  .top { padding: 10px 14px; }
+  .pill { font-size: 10px; padding: 5px 9px; }
   .hero { padding: 60px 24px; }
   .rocket-container { display: none; }
-  .content { padding: 24px; }
+  .content { padding: 20px 14px; }
 }
 </style>
 </head>
@@ -487,7 +508,13 @@ function money(n) {
 }
 
 function formatLabel(kind) {
-  return kind === 'cashout' ? 'Withdraw X shares' : 'Invested value';
+  if (kind === 'cashout') return 'Withdrawal X shares';
+  if (kind === 'invested') return 'Invested value';
+  return 'Fund wallet';
+}
+
+function isDebitKind(kind) {
+  return kind === 'cashout';
 }
 
 function setFeedStatus(text, isError = false) {
@@ -513,8 +540,13 @@ function notify(title, sub = '') {
 }
 
 function pushServerTransaction(tx, showToast = true) {
-  const kind = tx.kind === 'cashout' ? 'cashout' : 'received';
-  const isOut = kind === 'cashout';
+  const rawKind = String(tx.kind || '');
+  const kind = rawKind === 'cashout'
+    ? 'cashout'
+    : rawKind === 'invested'
+      ? 'invested'
+      : 'received';
+  const isOut = isDebitKind(kind);
   const amount = Number(tx.amount) || 0;
   const person = String(tx.person || 'Investor');
   const time = texasTimeString(parseUtcDate(tx.createdAt));
@@ -550,7 +582,7 @@ function renderLiveFeed() {
     return;
   }
   el.innerHTML = liveFeedItems.map((item) => {
-    const isOut = item.kind === 'cashout';
+    const isOut = isDebitKind(item.kind);
     return `<li class="feed-row">
       <div>
         <div class="feed-name">${item.person}</div>
@@ -559,6 +591,34 @@ function renderLiveFeed() {
       <div class="feed-amount ${isOut ? 'cashout' : 'received'}">${isOut ? '-' : '+'}${money(item.amount)}</div>
     </li>`;
   }).join('');
+}
+
+async function submitLiveTx() {
+  const kind = $('txKind')?.value || 'deposit';
+  const amount = Number($('txAmount')?.value);
+  const msgEl = $('txMsg');
+  if (msgEl) {
+    msgEl.className = 'tx-msg';
+    msgEl.textContent = '';
+  }
+
+  try {
+    const data = await api('/api/demo-transactions', {
+      method: 'POST',
+      body: JSON.stringify({ kind, amount })
+    });
+    account = data.account;
+    if ($('txAmount')) $('txAmount').value = '';
+    if (msgEl) msgEl.textContent = data.message || 'Transaction broadcast.';
+    if (document.querySelector('[data-page="dashboard"].active')) {
+      await page('dashboard');
+    }
+  } catch (e) {
+    if (msgEl) {
+      msgEl.className = 'tx-msg err';
+      msgEl.textContent = e.message;
+    }
+  }
 }
 
 async function fetchRecentFeed(showToastForNew = false) {
@@ -725,13 +785,23 @@ function liveFeedCard() {
     <div class="feed-head">
       <div>
         <div class="label">LIVE TRANSACTIONS</div>
-        <h3 style="font-size:18px;font-weight:600;margin-top:2px;">Invested Value & Withdrawals</h3>
+        <h3 style="font-size:18px;font-weight:600;margin-top:2px;">Fund Wallet · Invested Value · Withdrawal X Shares</h3>
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
         <div class="feed-status"><span class="live-dot"></span><span>${feedStatusText}</span></div>
         <button type="button" class="secondary mini-btn" onclick="startLiveFeed()">Retry</button>
       </div>
     </div>
+    <div class="tx-bar">
+      <select id="txKind">
+        <option value="deposit">Fund wallet (+)</option>
+        <option value="invest">Invested value (+)</option>
+        <option value="withdrawal">Withdrawal X shares (-)</option>
+      </select>
+      <input id="txAmount" type="number" min="0.01" step="0.01" placeholder="Amount (USD)">
+      <button type="button" class="primary mini-btn" onclick="submitLiveTx()">Post Live</button>
+    </div>
+    <div class="tx-msg" id="txMsg"></div>
     <ul class="feed-list" id="liveFeedList"></ul>
   </div>`;
 }
