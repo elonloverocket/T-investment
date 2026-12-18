@@ -1,4 +1,5 @@
 require("dotenv").config();
+const crypto = require("crypto");
 const express = require("express");
 const session = require("express-session");
 const pgSession = require("connect-pg-simple")(session);
@@ -29,9 +30,17 @@ const pool = new Pool({
 
 const sseClients = new Set();
 
-function formatDisplayName(fullName = "Investor") {
+function hashToken(rawToken) {
+  return crypto.createHash("sha256").update(String(rawToken).trim()).digest("hex");
+}
+
+function generateAccessToken() {
+  return `xs_${crypto.randomBytes(24).toString("hex")}`;
+}
+
+function formatDisplayName(fullName = "Client") {
   const parts = String(fullName).trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "Investor";
+  if (parts.length === 0) return "Client";
   if (parts.length === 1) return parts[0];
   return `${parts[0]} ${parts[parts.length - 1][0]}.`;
 }
@@ -90,6 +99,18 @@ async function initDatabase() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS access_tokens (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        display_name TEXT NOT NULL,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        expires_at TIMESTAMPTZ,
+        last_used_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS IDX_access_tokens_hash ON access_tokens (token_hash);
+
       CREATE TABLE IF NOT EXISTS session (
         sid varchar NOT NULL COLLATE "default",
         sess json NOT NULL,
@@ -111,7 +132,7 @@ async function initDatabase() {
         const hash = await bcrypt.hash(adminPassword, 12);
         const inserted = await client.query(
           "INSERT INTO users(name, email, password_hash, role) VALUES($1, $2, $3, 'admin') RETURNING id",
-          ["SpaceX Shares Administrator", normalizedEmail, hash]
+          ["XSHARES Administrator", normalizedEmail, hash]
         );
         const adminId = inserted.rows[0].id;
         await client.query(
@@ -158,7 +179,7 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "20kb" }));
 app.use(
   session({
-    name: "tinvest.sid",
+    name: "xshares.sid",
     store: new pgSession({
       pool,
       tableName: "session"
@@ -243,47 +264,42 @@ async function getRecentFeedTransactions(limit = 8) {
   }));
 }
 
-app.post("/api/register", authLimiter, async (req, res) => {
-  const name = String(req.body.name || "").trim().slice(0, 80);
-  const email = String(req.body.email || "").trim().toLowerCase();
-  const password = String(req.body.password || "");
-
-  if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 10) {
-    return res.status(400).json({ error: "Enter a name, valid email and password with at least 10 characters." });
+app.post("/api/auth/token-login", authLimiter, async (req, res) => {
+  const rawToken = String(req.body.token || "").trim();
+  if (!rawToken) {
+    return res.status(400).json({ error: "Enter your access token." });
   }
 
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const existing = await client.query(
-      "SELECT id FROM users WHERE LOWER(email) = LOWER($1)",
-      [email]
-    );
-    if (existing.rowCount > 0) {
-      await client.query("ROLLBACK");
-      return res.status(409).json({ error: "An account with that email already exists." });
-    }
+  const tokenHash = hashToken(rawToken);
+  const result = await pool.query(
+    `SELECT t.id AS token_id, t.display_name, t.is_active, t.expires_at,
+            u.id AS user_id, u.email, u.role
+     FROM access_tokens t
+     JOIN users u ON u.id = t.user_id
+     WHERE t.token_hash = $1`,
+    [tokenHash]
+  );
 
-    const hash = await bcrypt.hash(password, 12);
-    const inserted = await client.query(
-      "INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id",
-      [name, email, hash]
-    );
-    const id = inserted.rows[0].id;
-
-    await client.query("INSERT INTO balances (user_id) VALUES ($1)", [id]);
-    await seedPortfolio(client, id);
-    await client.query("COMMIT");
-
-    req.session.user = { id, name, email, role: "investor" };
-    res.status(201).json({ user: req.session.user, account: await account(id) });
-  } catch (e) {
-    await client.query("ROLLBACK").catch(() => {});
-    console.error(e);
-    res.status(500).json({ error: "Could not create account." });
-  } finally {
-    client.release();
+  const row = result.rows[0];
+  if (!row || !row.is_active) {
+    return res.status(401).json({ error: "Invalid or revoked access token." });
   }
+  if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
+    return res.status(401).json({ error: "This access token has expired." });
+  }
+
+  await pool.query("UPDATE access_tokens SET last_used_at = NOW() WHERE id = $1", [row.token_id]);
+
+  req.session.regenerate(async (err) => {
+    if (err) return res.status(500).json({ error: "Could not start session." });
+    req.session.user = {
+      id: row.user_id,
+      name: row.display_name,
+      email: row.email,
+      role: row.role
+    };
+    res.json({ user: req.session.user, account: await account(row.user_id) });
+  });
 });
 
 app.post("/api/login", authLimiter, async (req, res) => {
@@ -346,7 +362,7 @@ app.get("/api/transactions/stream", requireAuth, async (req, res) => {
   });
 });
 
-app.post("/api/demo-transactions", requireAuth, async (req, res) => {
+app.post("/api/transactions", requireAuth, async (req, res) => {
   const kind = String(req.body.kind || "");
   const amount = Number(req.body.amount);
   if (!["deposit", "withdrawal"].includes(kind) || !Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
@@ -401,6 +417,81 @@ app.post("/api/demo-transactions", requireAuth, async (req, res) => {
   }
 });
 
+app.post("/api/admin/tokens", requireAuth, requireAdmin, async (req, res) => {
+  const displayName = String(req.body.name || "").trim().slice(0, 80);
+  const expiresInDays = Number(req.body.expiresInDays || 30);
+
+  if (displayName.length < 2) {
+    return res.status(400).json({ error: "Enter a preferred name (at least 2 characters)." });
+  }
+
+  const rawToken = generateAccessToken();
+  const tokenHash = hashToken(rawToken);
+  const expiresAt =
+    Number.isFinite(expiresInDays) && expiresInDays > 0
+      ? new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString()
+      : null;
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const syntheticEmail = `token-${crypto.randomBytes(8).toString("hex")}@member.local`;
+    const randomHash = await bcrypt.hash(crypto.randomBytes(24).toString("hex"), 10);
+
+    const userInsert = await client.query(
+      "INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, 'investor') RETURNING id",
+      [displayName, syntheticEmail, randomHash]
+    );
+    const userId = userInsert.rows[0].id;
+
+    await client.query("INSERT INTO balances (user_id) VALUES ($1)", [userId]);
+    await seedPortfolio(client, userId);
+
+    const tokenInsert = await client.query(
+      `INSERT INTO access_tokens (user_id, token_hash, display_name, expires_at)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, display_name, expires_at, created_at`,
+      [userId, tokenHash, displayName, expiresAt]
+    );
+
+    await client.query("COMMIT");
+
+    res.status(201).json({
+      id: tokenInsert.rows[0].id,
+      token: rawToken,
+      displayName: tokenInsert.rows[0].display_name,
+      expiresAt: tokenInsert.rows[0].expires_at,
+      createdAt: tokenInsert.rows[0].created_at
+    });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error(err);
+    res.status(500).json({ error: "Could not generate access token." });
+  } finally {
+    client.release();
+  }
+});
+
+app.get("/api/admin/tokens", requireAuth, requireAdmin, async (req, res) => {
+  const result = await pool.query(
+    `SELECT id, user_id, display_name, is_active, expires_at, last_used_at, created_at
+     FROM access_tokens
+     ORDER BY id DESC
+     LIMIT 100`
+  );
+  res.json({ tokens: result.rows });
+});
+
+app.post("/api/admin/tokens/:id/revoke", requireAuth, requireAdmin, async (req, res) => {
+  const tokenId = Number(req.params.id);
+  if (!Number.isInteger(tokenId) || tokenId <= 0) {
+    return res.status(400).json({ error: "Invalid token ID." });
+  }
+  await pool.query("UPDATE access_tokens SET is_active = FALSE WHERE id = $1", [tokenId]);
+  res.json({ ok: true });
+});
+
 app.get("/api/admin/overview", requireAuth, requireAdmin, async (req, res) => {
   const usersResult = await pool.query("SELECT COUNT(*) AS count FROM users WHERE role = 'investor'");
   const txResult = await pool.query("SELECT COUNT(*) AS count FROM transactions");
@@ -425,7 +516,7 @@ app.get("*", (req, res) => res.sendFile(path.join(__dirname, "public", "index.ht
 
 initDatabase()
   .then(() => {
-    app.listen(PORT, "0.0.0.0", () => console.log(`SpaceX Shares running at http://0.0.0.0:${PORT}`));
+    app.listen(PORT, "0.0.0.0", () => console.log(`XSHARES running at http://0.0.0.0:${PORT}`));
   })
   .catch((err) => {
     console.error("Failed to initialize database:", err);
