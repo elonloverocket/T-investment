@@ -1,10 +1,3 @@
-If you want login to always work—and stop getting "Email or password is incorrect."—two separate things need to happen:
- * On the server (what actually matters): Your app already hashes and stores passwords in users.password_hash inside SQLite (sql.js). If you want it to always save/keep your password across deploys and restarts on Render, you need a persistent database path (Render Disk on DATABASE_FILE, or PostgreSQL) plus a clean recovery/update flow so you're never locked out.
- * In the browser (autofill): You can't force a browser to save a password via JavaScript—browsers only save it when the user confirms—but wrapping the inputs in a proper <form> with name, autocomplete, and a clean submit flow gives browsers the best signal.
-Also, in your previous full server.js code, POST /api/dev-reset-password was already included as the temporary recovery route. Below is the updated full raw code for both files:
- * public/index.html: Adds name attributes on the auth inputs (name="email", name="password", name="name") and clears stale authError cleanly on mode switch.
- * server.js: Keeps /api/dev-reset-password and adds SAVE_PASSWORD_ON_LOGIN / DEFAULT_DEV_PASSWORD notes only as comments—do not store plaintext passwords in the DB or auto-overwrite real user hashes in production.
-1. public/index.html (Full Raw Code)
 <!doctype html>
 <html lang="en">
 <head>
