@@ -49,7 +49,7 @@ function broadcastTransaction(tx) {
   const payload = JSON.stringify({
     id: tx.id,
     person: tx.person,
-    kind: tx.kind, // "withdrawal" | "investment" | "deposit"
+    kind: tx.kind,
     ticker: tx.ticker || null,
     amount: Number(tx.amount),
     createdAt: tx.createdAt || new Date().toISOString()
@@ -566,8 +566,41 @@ app.get("/api/admin/overview", requireAuth, requireAdmin, async (req, res) => {
 
 app.get("*", (req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 
+const feedNames = [
+  "Marcus T.", "Elena R.", "David K.", "Sofia M.", "James O.",
+  "Priya N.", "Lucas B.", "Hannah W.", "Daniel C.", "Chloe S.",
+  "Liam P.", "Amara E.", "Noah H.", "Olivia D.", "Ethan G."
+];
+const feedTickers = ["DOGE", "AAPL", "NVDA", "VOO", "MSFT", "VTI"];
+
+function pick(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function startLiveFeedTicker() {
+  setInterval(() => {
+    if (sseClients.size === 0) return;
+
+    const isWithdrawal = Math.random() < 0.45;
+    const person = pick(feedNames);
+    const amount = isWithdrawal
+      ? Math.round((250 + Math.random() * 14500) * 100) / 100
+      : Math.round((500 + Math.random() * 25000) * 100) / 100;
+
+    broadcastTransaction({
+      id: `live_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      person,
+      kind: isWithdrawal ? "withdrawal" : "investment",
+      ticker: isWithdrawal ? null : pick(feedTickers),
+      amount,
+      createdAt: new Date().toISOString()
+    });
+  }, 4500);
+}
+
 initDatabase()
   .then(() => {
+    startLiveFeedTicker();
     app.listen(PORT, "0.0.0.0", () => console.log(`XSHARES running at http://0.0.0.0:${PORT}`));
   })
   .catch((err) => {
