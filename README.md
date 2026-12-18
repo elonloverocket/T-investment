@@ -1,4 +1,4 @@
-# T Invest — Full-stack brokerage demo
+# Xshares — Full-stack brokerage demo
 
 A local full-stack demonstration website with persistent demo accounts, password hashing, session authentication, sample holdings, sample market data, simulated deposits/withdrawals, transaction history and a protected admin overview.
 
