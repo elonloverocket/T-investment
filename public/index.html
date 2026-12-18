@@ -21,7 +21,7 @@ body {
   line-height: 1.5;
   overflow-x: hidden;
 }
-button, input, select { font: inherit; }
+button, input { font: inherit; }
 button {
   cursor: pointer;
   border: 0;
@@ -29,12 +29,11 @@ button {
   padding: 12px 20px;
   font-weight: 600;
   letter-spacing: 0.5px;
-  transition: opacity 0.2s;
+  transition: all 0.2s;
 }
 button:hover { opacity: 0.85; }
 .primary { background: #fff; color: #000; }
 .secondary { background: transparent; color: #fff; border: 1px solid #333; }
-.mini-btn { padding: 6px 10px; font-size: 11px; border-radius: 6px; }
 
 .banner {
   background: #111;
@@ -72,6 +71,7 @@ button:hover { opacity: 0.85; }
   border: 2px solid #fff;
   box-shadow: 0 0 8px rgba(255,255,255,0.3);
   letter-spacing: -1px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 .nav-actions { display: flex; gap: 12px; }
 
@@ -90,6 +90,7 @@ button:hover { opacity: 0.85; }
 .hero p { color: #aaa; font-size: 18px; max-width: 520px; margin-bottom: 32px; }
 .hero-actions { display: flex; gap: 16px; }
 
+/* Rocket Animation */
 .rocket-container {
   position: absolute;
   right: 8%;
@@ -191,12 +192,12 @@ button:hover { opacity: 0.85; }
 .authbox p { color: #888; margin-bottom: 24px; }
 .field { margin-bottom: 16px; }
 .field label { display: block; font-size: 13px; color: #aaa; margin-bottom: 6px; }
-.field input, .field select {
+.field input {
   width: 100%;
   background: #111;
   border: 1px solid #333;
   color: #fff;
-  padding: 12px 14px;
+  padding: 14px;
   border-radius: 6px;
 }
 .authbox .submit { width: 100%; margin-top: 8px; background: #fff; color: #000; }
@@ -224,19 +225,17 @@ button:hover { opacity: 0.85; }
   cursor: pointer;
 }
 .side a.active, .side a:hover { background: #111; color: #fff; }
-.main { flex: 1; min-width: 0; }
+.main { flex: 1; }
 .top {
-  min-height: 64px;
+  height: 64px;
   border-bottom: 1px solid #111;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 24px;
+  padding: 0 32px;
   background: #000;
 }
-.pill { background: #111; color: #aaa; padding: 6px 12px; border-radius: 20px; font-size: 11px; letter-spacing: 0.4px; white-space: nowrap; }
+.pill { background: #111; color: #aaa; padding: 6px 12px; border-radius: 20px; font-size: 11px; letter-spacing: 1px; }
 .content { padding: 40px 32px; max-width: 1400px; }
 .head h1 { font-size: 32px; font-weight: 500; }
 .muted { color: #666; font-size: 13px; }
@@ -263,30 +262,13 @@ button:hover { opacity: 0.85; }
   padding: 20px;
 }
 
-.tx-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-.tx-bar select, .tx-bar input {
-  background: #111;
-  border: 1px solid #333;
-  color: #fff;
-  padding: 10px 12px;
-  border-radius: 6px;
-  min-width: 160px;
-}
-.tx-msg { font-size: 13px; color: #4ade80; margin-bottom: 12px; min-height: 18px; }
-.tx-msg.err { color: #f87171; }
-
+/* Live Activity Feed */
 .feed-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
-  flex-wrap: wrap;
 }
 .feed-status {
   display: flex;
@@ -324,6 +306,7 @@ button:hover { opacity: 0.85; }
 .feed-amount.received { color: #4ade80; }
 .feed-amount.cashout { color: #fbbf24; }
 
+/* Toast & Live Notification */
 .toast {
   position: fixed;
   bottom: 24px;
@@ -343,13 +326,11 @@ button:hover { opacity: 0.85; }
 
 @media (max-width: 900px) {
   .cards { grid-template-columns: 1fr; }
-  .side { width: 64px; padding: 16px 8px; }
+  .side { width: 70px; }
   .side a span, .side .brand span:last-child { display: none; }
-  .top { padding: 10px 14px; }
-  .pill { font-size: 10px; padding: 5px 9px; }
   .hero { padding: 60px 24px; }
   .rocket-container { display: none; }
-  .content { padding: 20px 14px; }
+  .content { padding: 24px; }
 }
 </style>
 </head>
@@ -395,32 +376,29 @@ button:hover { opacity: 0.85; }
 </section>
 
 <section id="auth" class="auth" style="display:none">
-  <form class="authbox" id="authForm" method="post" action="/api/login" onsubmit="event.preventDefault(); submitAuth();">
+  <div class="authbox">
     <div class="brand"><span class="mark">X</span><span>SPACEX SHARES</span></div>
     <h1 id="authTitle">Welcome</h1>
     <p id="authSub">Sign in to your account.</p>
     <div id="nameField" class="field" style="display:none">
-      <label for="name">Full name</label>
-      <input id="name" name="name" autocomplete="name" placeholder="Your name">
+      <label>Full name</label>
+      <input id="name" placeholder="Your name">
     </div>
     <div class="field">
-      <label for="email">Email address</label>
-      <input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com">
+      <label>Email address</label>
+      <input id="email" type="email" placeholder="you@example.com">
     </div>
     <div class="field">
-      <label for="password">Password</label>
-      <div style="display:flex; gap:8px;">
-        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="At least 10 characters">
-        <button type="button" class="secondary" id="togglePwBtn" onclick="togglePassword()">Show</button>
-      </div>
+      <label>Password</label>
+      <input id="password" type="password" placeholder="At least 10 characters">
     </div>
-    <button type="submit" class="submit" id="authSubmit">Continue</button>
+    <button class="submit" id="authSubmit" onclick="submitAuth()">Continue</button>
     <div class="error" id="authError"></div>
     <div class="switch">
       <span id="switchText">New here?</span> <a id="switchLink" onclick="authPage('register')">Create Account</a>
     </div>
     <div class="switch"><a onclick="showLanding()">← Back to home</a></div>
-  </form>
+  </div>
 </section>
 
 <section id="app" class="app">
@@ -449,42 +427,23 @@ button:hover { opacity: 0.85; }
 </div>
 
 <script>
+let mode='login',me=null,account=null,markets=[];
+let feedTimer=null,toastTimer=null,nameCursor=0,actionCursor=0;
+const liveFeedItems=[];
+
+const PEOPLE = [
+  'Olivia Martinez', 'Liam Johnson', 'Noah Davis', 'Emma Wilson',
+  'Ethan Brown', 'Ava Garcia', 'Mason Taylor', 'Sophia Anderson',
+  'Lucas Thomas', 'Isabella Moore', 'Logan Jackson', 'Mia White',
+  'Benjamin Harris', 'Charlotte Martin', 'Elijah Thompson', 'Amelia Clark'
+];
+
 const TEXAS_TZ = 'America/Chicago';
 
-let mode = 'login';
-let me = null;
-let account = null;
-let markets = [];
-let txStream = null;
-let clockTimer = null;
-let pollTimer = null;
-let toastTimer = null;
-let feedStatusText = 'Connecting…';
-let feedStatusError = false;
-const liveFeedItems = [];
+const $=id=>document.getElementById(id);
 
-const $ = (id) => document.getElementById(id);
-
-function togglePassword() {
-  const input = $('password');
-  const btn = $('togglePwBtn');
-  const reveal = input.type === 'password';
-  input.type = reveal ? 'text' : 'password';
-  if (btn) btn.textContent = reveal ? 'Hide' : 'Show';
-}
-
-function parseUtcDate(value) {
-  if (!value) return new Date();
-  const str = String(value);
-  const normalized = !str.endsWith('Z') && !/[+-]\d{2}:?\d{2}$/.test(str)
-    ? str.replace(' ', 'T') + 'Z'
-    : str;
-  const dt = new Date(normalized);
-  return Number.isNaN(dt.getTime()) ? new Date() : dt;
-}
-
-function texasTimeString(date = new Date()) {
-  return new Intl.DateTimeFormat('en-US', {
+function texasTimeString(date = new Date()){
+  return new Intl.DateTimeFormat('en-US',{
     timeZone: TEXAS_TZ,
     month: 'short',
     day: 'numeric',
@@ -496,367 +455,83 @@ function texasTimeString(date = new Date()) {
   }).format(date);
 }
 
-function updateClock() {
-  if ($('txClock')) $('txClock').textContent = 'Texas: ' + texasTimeString();
+function updateClock(){
+  if($('txClock')) $('txClock').textContent = 'Texas: ' + texasTimeString();
 }
 
-function money(n) {
-  return '$' + Number(n || 0).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
+function money(n){
+  return '$'+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 }
 
-function formatLabel(kind) {
-  if (kind === 'cashout') return 'Withdrawal X shares';
-  if (kind === 'invested') return 'Invested value';
-  return 'Fund wallet';
-}
-
-function isDebitKind(kind) {
-  return kind === 'cashout';
-}
-
-function setFeedStatus(text, isError = false) {
-  feedStatusText = text;
-  feedStatusError = isError;
-  const statusEl = document.querySelector('.feed-status span:last-child');
-  const dot = document.querySelector('.live-dot');
-  if (statusEl) statusEl.textContent = text;
-  if (dot) {
-    dot.style.background = isError ? '#f87171' : '#4ade80';
-    dot.style.boxShadow = isError ? '0 0 8px #f87171' : '0 0 8px #4ade80';
-  }
-}
-
-function notify(title, sub = '') {
+function notify(title, sub = ''){
   $('toastTitle').textContent = title;
   $('toastSub').textContent = sub;
   $('toast').style.display = 'block';
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    $('toast').style.display = 'none';
-  }, 4200);
+  toastTimer = setTimeout(() => { $('toast').style.display = 'none'; }, 4200);
 }
 
-function pushServerTransaction(tx, showToast = true) {
-  const rawKind = String(tx.kind || '');
-  const kind = rawKind === 'cashout'
-    ? 'cashout'
-    : rawKind === 'invested'
-      ? 'invested'
-      : 'received';
-  const isOut = isDebitKind(kind);
-  const amount = Number(tx.amount) || 0;
-  const person = String(tx.person || 'Investor');
-  const time = texasTimeString(parseUtcDate(tx.createdAt));
+function nextLiveTransaction(){
+  const person = PEOPLE[nameCursor % PEOPLE.length];
+  nameCursor++;
+  const kind = (actionCursor++ % 2 === 0) ? 'received' : 'cashout';
+  const amount = kind === 'received'
+    ? Math.floor(Math.random() * 6800) + 650
+    : Math.floor(Math.random() * 4400) + 400;
 
   const entry = {
-    id: tx.id || `${Date.now()}-${Math.random()}`,
+    id: Date.now() + '-' + nameCursor,
     person,
     kind,
     amount,
-    time
+    time: texasTimeString()
   };
 
-  if (liveFeedItems.some((item) => String(item.id) === String(entry.id))) return false;
-
   liveFeedItems.unshift(entry);
-  if (liveFeedItems.length > 8) liveFeedItems.pop();
+  if(liveFeedItems.length > 8) liveFeedItems.pop();
 
   renderLiveFeed();
-  if (showToast) {
-    notify(
-      `${person} · ${formatLabel(kind)} ${isOut ? '-' : '+'}${money(amount)}`,
-      `Texas Time · ${time}`
-    );
-  }
-  return true;
+  notify(
+    kind === 'received'
+      ? `${person} received ${money(amount)}`
+      : `${person} cashed out ${money(amount)}`,
+    `Texas Time · ${entry.time}`
+  );
 }
 
-function renderLiveFeed() {
+function renderLiveFeed(){
   const el = $('liveFeedList');
-  if (!el) return;
-  if (!liveFeedItems.length) {
-    el.innerHTML = `<li class="feed-row"><div class="feed-meta">Waiting for live transactions…</div></li>`;
-    return;
-  }
-  el.innerHTML = liveFeedItems.map((item) => {
-    const isOut = isDebitKind(item.kind);
+  if(!el) return;
+  el.innerHTML = liveFeedItems.map(item => {
+    const isRec = item.kind === 'received';
     return `<li class="feed-row">
       <div>
         <div class="feed-name">${item.person}</div>
-        <div class="feed-meta">${formatLabel(item.kind)} · ${item.time}</div>
+        <div class="feed-meta">${isRec ? 'Received funds' : 'Cashed out'} · ${item.time}</div>
       </div>
-      <div class="feed-amount ${isOut ? 'cashout' : 'received'}">${isOut ? '-' : '+'}${money(item.amount)}</div>
+      <div class="feed-amount ${isRec ? 'received' : 'cashout'}">${isRec ? '+' : '-'}${money(item.amount)}</div>
     </li>`;
   }).join('');
 }
 
-async function submitLiveTx() {
-  const kind = $('txKind')?.value || 'deposit';
-  const amount = Number($('txAmount')?.value);
-  const msgEl = $('txMsg');
-  if (msgEl) {
-    msgEl.className = 'tx-msg';
-    msgEl.textContent = '';
-  }
-
-  try {
-    const data = await api('/api/demo-transactions', {
-      method: 'POST',
-      body: JSON.stringify({ kind, amount })
-    });
-    account = data.account;
-    if ($('txAmount')) $('txAmount').value = '';
-    if (msgEl) msgEl.textContent = data.message || 'Transaction broadcast.';
-    if (document.querySelector('[data-page="dashboard"].active')) {
-      await page('dashboard');
-    }
-  } catch (e) {
-    if (msgEl) {
-      msgEl.className = 'tx-msg err';
-      msgEl.textContent = e.message;
-    }
-  }
-}
-
-async function fetchRecentFeed(showToastForNew = false) {
-  try {
-    const data = await api('/api/transactions/recent');
-    const rows = Array.isArray(data.transactions) ? data.transactions : [];
-    rows.slice().reverse().forEach((row) => pushServerTransaction(row, showToastForNew));
-    renderLiveFeed();
-    if (!txStream || txStream.readyState !== EventSource.OPEN) {
-      setFeedStatus('Synced (HTTP)', false);
-    }
-  } catch (_) {}
-}
-
-function startLiveFeed() {
+function startLiveFeed(){
   stopLiveFeed();
   updateClock();
-  clockTimer = setInterval(updateClock, 1000);
-  renderLiveFeed();
-  setFeedStatus('Connecting…', false);
-
-  fetchRecentFeed(false);
-  pollTimer = setInterval(() => {
-    if (!txStream || txStream.readyState !== EventSource.OPEN) {
-      fetchRecentFeed(false);
-    }
-  }, 6000);
-
-  txStream = new EventSource('/api/transactions/stream');
-
-  txStream.addEventListener('open', () => {
-    setFeedStatus('Texas (CT)', false);
-  });
-
-  txStream.addEventListener('history', (event) => {
-    try {
-      const rows = JSON.parse(event.data || '[]');
-      rows.slice().reverse().forEach((row) => pushServerTransaction(row, false));
-      renderLiveFeed();
-      setFeedStatus('Texas (CT)', false);
-    } catch (_) {
-      setFeedStatus('History parse error', true);
-    }
-  });
-
-  txStream.onmessage = (event) => {
-    try {
-      const tx = JSON.parse(event.data);
-      pushServerTransaction(tx, true);
-      setFeedStatus('Texas (CT)', false);
-    } catch (_) {}
-  };
-
-  txStream.onerror = () => {
-    setFeedStatus('Syncing (HTTP)…', true);
-    fetchRecentFeed(false);
-  };
-}
-
-function stopLiveFeed() {
-  if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
-  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  if (txStream) { txStream.close(); txStream = null; }
-}
-
-async function api(url, opts = {}) {
-  const r = await fetch(url, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }
-  });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'Request failed');
-  return data;
-}
-
-function toast(t) {
-  notify(t, texasTimeString());
-}
-
-function showLanding() {
-  stopLiveFeed();
-  $('landing').style.display = 'block';
-  $('auth').style.display = 'none';
-  $('app').style.display = 'none';
-}
-
-function authPage(m) {
-  stopLiveFeed();
-  mode = m;
-  $('landing').style.display = 'none';
-  $('auth').style.display = 'grid';
-  $('app').style.display = 'none';
-  $('authForm').action = m === 'login' ? '/api/login' : '/api/register';
-  $('authTitle').textContent = m === 'login' ? 'Welcome back' : 'Create your account';
-  $('authSub').textContent = m === 'login'
-    ? 'Sign in to explore your SpaceX Shares workspace.'
-    : 'Create your investor profile.';
-  $('nameField').style.display = m === 'register' ? 'block' : 'none';
-  $('password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
-  $('password').type = 'password';
-  if ($('togglePwBtn')) $('togglePwBtn').textContent = 'Show';
-  $('authSubmit').textContent = m === 'login' ? 'Log in' : 'Create Account';
-  $('switchText').textContent = m === 'login' ? 'New to SpaceX Shares?' : 'Already registered?';
-  $('switchLink').textContent = m === 'login' ? 'Create Account' : 'Log in';
-  $('switchLink').onclick = () => authPage(m === 'login' ? 'register' : 'login');
-  $('authError').textContent = '';
-}
-
-async function submitAuth() {
-  try {
-    const email = $('email').value;
-    const password = $('password').value;
-    const body = { email, password };
-    if (mode === 'register') body.name = $('name').value;
-    const endpoint = mode === 'login' ? '/api/login' : '/api/register';
-    const data = await api(endpoint, { method: 'POST', body: JSON.stringify(body) });
-    me = data.user;
-    account = data.account;
-    await showApp('dashboard');
-  } catch (e) {
-    $('authError').textContent = e.message;
+  if(!liveFeedItems.length){
+    nextLiveTransaction();
+    nextLiveTransaction();
   }
+  feedTimer = setInterval(() => {
+    updateClock();
+    nextLiveTransaction();
+  }, 6500);
 }
 
-async function showApp(p) {
-  $('landing').style.display = 'none';
-  $('auth').style.display = 'none';
-  $('app').style.display = 'flex';
-  try {
-    const d = await api('/api/me');
-    me = d.user;
-    account = d.account;
-    $('userTag').textContent = `${me.name} · ${me.role}`;
-    startLiveFeed();
-    const last = localStorage.getItem('lastPage') || p || 'dashboard';
-    await page(last);
-  } catch (e) {
-    authPage('login');
-  }
+function stopLiveFeed(){
+  if(feedTimer){ clearInterval(feedTimer); feedTimer = null; }
 }
 
-async function logout() {
-  stopLiveFeed();
-  await api('/api/logout', { method: 'POST' });
-  me = null;
-  account = null;
-  showLanding();
-}
-
-function header(t, s) {
-  return `<div class="head"><div><div class="kicker">SpaceX Shares</div><h1>${t}</h1><div class="muted">${s}</div></div></div>`;
-}
-
-function summary() {
-  return `<div class="cards">
-    <div class="card"><div class="label">Total account value</div><div class="amount">${money(account.total)}</div><div class="positive">↗ Account value</div></div>
-    <div class="card"><div class="label">Available cash</div><div class="amount">${money(account.cash)}</div></div>
-    <div class="card"><div class="label">Invested value</div><div class="amount">${money(account.invested)}</div></div>
-  </div>`;
-}
-
-function liveFeedCard() {
-  return `<div class="card">
-    <div class="feed-head">
-      <div>
-        <div class="label">LIVE TRANSACTIONS</div>
-        <h3 style="font-size:18px;font-weight:600;margin-top:2px;">Fund Wallet · Invested Value · Withdrawal X Shares</h3>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div class="feed-status"><span class="live-dot"></span><span>${feedStatusText}</span></div>
-        <button type="button" class="secondary mini-btn" onclick="startLiveFeed()">Retry</button>
-      </div>
-    </div>
-    <div class="tx-bar">
-      <select id="txKind">
-        <option value="deposit">Fund wallet (+)</option>
-        <option value="invest">Invested value (+)</option>
-        <option value="withdrawal">Withdrawal X shares (-)</option>
-      </select>
-      <input id="txAmount" type="number" min="0.01" step="0.01" placeholder="Amount (USD)">
-      <button type="button" class="primary mini-btn" onclick="submitLiveTx()">Post Live</button>
-    </div>
-    <div class="tx-msg" id="txMsg"></div>
-    <ul class="feed-list" id="liveFeedList"></ul>
-  </div>`;
-}
-
-async function page(p) {
-  localStorage.setItem('lastPage', p);
-  document.querySelectorAll('[data-page]').forEach((a) => {
-    a.classList.toggle('active', a.dataset.page === p);
-  });
-  const names = {
-    dashboard: 'Overview',
-    portfolio: 'Portfolio',
-    markets: 'Markets',
-    activity: 'Activity',
-    admin: 'Admin'
-  };
-  $('crumb').textContent = 'Workspace / ' + names[p];
-  account = (await api('/api/me')).account;
-
-  let html = '';
-  if (p === 'dashboard') {
-    html = header('Overview', 'Your workspace') + summary() + liveFeedCard();
-  } else if (p === 'portfolio') {
-    html = header('Portfolio', 'Your holdings') +
-      `<div class="card"><table class="table"><tr><th>Asset</th><th>Qty</th><th>Value</th></tr>` +
-      account.holdings.map((h) => `<tr><td><b>${h.name}</b> <span class="muted">${h.ticker}</span></td><td>${h.quantity}</td><td>${money(h.market_value)}</td></tr>`).join('') +
-      '</table></div>';
-  } else if (p === 'markets') {
-    if (!markets.length) markets = (await api('/api/markets')).markets;
-    html = header('Markets', 'Market prices') +
-      `<div class="marketgrid">` +
-      markets.map((m) => `<div class="market"><h3>${m.name}</h3><div class="muted">${m.ticker} · ${m.type}</div><div class="amount">${money(m.price)}</div><div class="${m.change >= 0 ? 'up' : 'down'}">${m.change >= 0 ? '+' : ''}${m.change}%</div></div>`).join('') +
-      '</div>';
-  } else if (p === 'activity') {
-    html = header('Activity', 'Transactions') +
-      `<div class="card"><table class="table"><tr><th>Type</th><th>Description</th><th>Amount</th></tr>` +
-      account.transactions.map((t) => `<tr><td>${t.kind}</td><td>${t.description}</td><td class="${t.amount >= 0 ? 'up' : 'down'}">${money(t.amount)}</td></tr>`).join('') +
-      '</table></div>';
-  } else if (p === 'admin') {
-    if (me.role !== 'admin') {
-      html = header('Admin', 'Access denied');
-    } else {
-      const d = await api('/api/admin/overview');
-      html = header('Admin overview', 'Overview') +
-        `<div class="cards"><div class="card"><div class="label">Investors</div><div class="amount">${d.users}</div></div><div class="card"><div class="label">Transactions</div><div class="amount">${d.transactions}</div></div><div class="card"><div class="label">Total assets</div><div class="amount">${money(d.totalAssets)}</div></div></div>`;
-    }
-  }
-
-  $('view').innerHTML = html;
-  if (p === 'dashboard') {
-    renderLiveFeed();
-    setFeedStatus(feedStatusText, feedStatusError);
-  }
-}
-
+// Restore session and last page on load
 window.addEventListener('DOMContentLoaded', async () => {
   updateClock();
   try {
@@ -864,11 +539,118 @@ window.addEventListener('DOMContentLoaded', async () => {
     me = d.user;
     account = d.account;
     const last = localStorage.getItem('lastPage') || 'dashboard';
-    await showApp(last);
+    showApp(last);
   } catch (e) {
     showLanding();
   }
 });
+
+async function api(url,opts={}){
+  const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw Error(data.error||'Request failed');
+  return data;
+}
+function toast(t){notify(t, texasTimeString());}
+function showLanding(){
+  stopLiveFeed();
+  $('landing').style.display='block';$('auth').style.display='none';$('app').style.display='none';
+}
+function authPage(m){
+  stopLiveFeed();
+  mode=m;$('landing').style.display='none';$('auth').style.display='grid';$('app').style.display='none';
+  $('authTitle').textContent=m==='login'?'Welcome back':'Create your account';
+  $('authSub').textContent=m==='login'?'Sign in to explore your SpaceX Shares workspace.':'Create your investor profile.';
+  $('nameField').style.display=m==='register'?'block':'none';
+  $('authSubmit').textContent=m==='login'?'Log in':'Create Account';
+  $('switchText').textContent=m==='login'?'New to SpaceX Shares?':'Already registered?';
+  $('switchLink').textContent=m==='login'?'Create Account':'Log in';
+  $('switchLink').onclick=()=>authPage(m==='login'?'register':'login');
+  $('authError').textContent='';
+}
+async function submitAuth(){
+  try{
+    const body={email:$('email').value,password:$('password').value};
+    if(mode==='register')body.name=$('name').value;
+    const data=await api('/api/'+(mode==='login'?'login':'register'),{method:'POST',body:JSON.stringify(body)});
+    me=data.user;account=data.account;
+    await showApp('dashboard');
+  }catch(e){$('authError').textContent=e.message;}
+}
+async function showApp(p){
+  $('landing').style.display='none';$('auth').style.display='none';$('app').style.display='flex';
+  try{
+    const d=await api('/api/me');
+    me=d.user;account=d.account;
+    $('userTag').textContent=me.name+' · '+me.role;
+    const last=localStorage.getItem('lastPage')||p||'dashboard';
+    await page(last);
+    startLiveFeed();
+  }catch(e){authPage('login');}
+}
+async function logout(){
+  stopLiveFeed();
+  await api('/api/logout',{method:'POST'});
+  me=null;account=null;showLanding();
+}
+function header(t,s){return `<div class="head"><div><div class="kicker">SpaceX Shares</div><h1>${t}</h1><div class="muted">${s}</div></div></div>`}
+function summary(){
+  return `<div class="cards">
+    <div class="card"><div class="label">Total account value</div><div class="amount">${money(account.total)}</div><div class="positive">↗ Account value</div></div>
+    <div class="card"><div class="label">Available cash</div><div class="amount">${money(account.cash)}</div></div>
+    <div class="card"><div class="label">Invested value</div><div class="amount">${money(account.invested)}</div></div>
+  </div>`;
+}
+function liveFeedCard(){
+  return `<div class="card">
+    <div class="feed-head">
+      <div>
+        <div class="label">LIVE TRANSACTIONS</div>
+        <h3 style="font-size:18px;font-weight:600;margin-top:2px;">Received & Cash-Out Feed</h3>
+      </div>
+      <div class="feed-status"><span class="live-dot"></span><span>Texas (CT)</span></div>
+    </div>
+    <ul class="feed-list" id="liveFeedList"></ul>
+  </div>`;
+}
+async function page(p){
+  localStorage.setItem('lastPage', p);
+  document.querySelectorAll('[data-page]').forEach(a=>a.classList.toggle('active',a.dataset.page===p));
+  const names={dashboard:'Overview',portfolio:'Portfolio',markets:'Markets',activity:'Activity',admin:'Admin'};
+  $('crumb').textContent='Workspace / '+names[p];
+  account=(await api('/api/me')).account;
+  let html='';
+  if(p==='dashboard'){
+    html=header('Overview','Your workspace')+summary()+liveFeedCard();
+  }
+  if(p==='portfolio'){
+    html=header('Portfolio','Your holdings')+`<div class="card"><table class="table"><tr><th>Asset</th><th>Qty</th><th>Value</th></tr>`+account.holdings.map(h=>`<tr><td><b>${h.name}</b><span class="ticker">${h.ticker}</span></td><td>${h.quantity}</td><td>${money(h.market_value)}</td></tr>`).join('')+'</table></div>';
+  }
+  if(p==='markets'){
+    if(!markets.length)markets=(await api('/api/markets')).markets;
+    html=header('Markets','Market prices')+`<div class="marketgrid">`+markets.map(m=>`<div class="market"><h3>${m.name}</h3><div class="muted">${m.ticker} · ${m.type}</div><div class="amount">${money(m.price)}</div><div class="${m.change>=0?'up':'down'}">${m.change>=0?'+':''}${m.change}%</div></div>`).join('')+'</div>';
+  }
+  if(p==='activity'){
+    html=header('Activity','Transactions')+`<div class="card"><table class="table"><tr><th>Type</th><th>Description</th><th>Amount</th></tr>`+account.transactions.map(t=>`<tr><td>${t.kind}</td><td>${t.description}</td><td class="${t.amount>=0?'up':'down'}">${money(t.amount)}</td></tr>`).join('')+'</table></div>';
+  }
+  if(p==='admin'){
+    if(me.role!=='admin')html=header('Admin','Access denied');
+    else{
+      const d=await api('/api/admin/overview');
+      html=header('Admin overview','Overview')+`<div class="cards"><div class="card"><div class="label">Investors</div><div class="amount">${d.users}</div></div><div class="card"><div class="label">Transactions</div><div class="amount">${d.transactions}</div></div><div class="card"><div class="label">Total assets</div><div class="amount">${money(d.totalAssets)}</div></div></div>`;
+    }
+  }
+  $('view').innerHTML=html;
+  if(p==='dashboard') renderLiveFeed();
+}
+async function demoAction(kind){
+  const amount=prompt('Enter amount:');
+  if(!amount)return;
+  try{
+    const d=await api('/api/demo-transactions',{method:'POST',body:JSON.stringify({kind,amount:Number(amount)})});
+    account=d.account;toast(d.message);page('dashboard');
+  }catch(e){toast(e.message);}
+}
 </script>
 </body>
 </html>
