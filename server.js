@@ -11,8 +11,34 @@ const initSqlJs = require("sql.js");
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 app.set("trust proxy", 1);
+
 let db;
 const DB_FILE = process.env.DATABASE_FILE || "./data/t-invest.sqlite";
+
+// SSE clients connected to /api/transactions/stream
+const sseClients = new Set();
+
+function formatDisplayName(fullName = "Investor") {
+  const parts = String(fullName).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "Investor";
+  if (parts.length === 1) return parts[0];
+  return `${parts[0]} ${parts[parts.length - 1][0]}.`;
+}
+
+function broadcastTransaction(tx) {
+  const payload = JSON.stringify({
+    id: tx.id,
+    person: tx.person,
+    kind: tx.kind, // "received" | "cashout"
+    amount: Number(tx.amount),
+    createdAt: tx.createdAt || new Date().toISOString()
+  });
+
+  for (const res of sseClients) {
+    res.write(`data: ${payload}\n\n`);
+  }
+}
+
 function saveDatabase() {
   if (!db) return;
   const data = db.export();
@@ -204,6 +230,28 @@ function account(userId) {
   };
 }
 
+function getRecentFeedTransactions(limit = 8) {
+  const rows = queryAll(
+    `
+    SELECT t.id, t.kind, t.amount_cents, t.created_at, u.name
+    FROM transactions t
+    JOIN users u ON u.id = t.user_id
+    WHERE t.kind IN ('deposit', 'withdrawal')
+    ORDER BY t.id DESC
+    LIMIT ?
+    `,
+    [limit]
+  );
+
+  return rows.map((r) => ({
+    id: r.id,
+    person: formatDisplayName(r.name),
+    kind: r.kind === "withdrawal" ? "cashout" : "received",
+    amount: dollars(Math.abs(r.amount_cents)),
+    createdAt: r.created_at
+  }));
+}
+
 app.post("/api/register", authLimiter, async (req, res) => {
   const name = String(req.body.name || "").trim().slice(0, 80);
   const email = String(req.body.email || "").trim().toLowerCase();
@@ -275,6 +323,28 @@ app.get("/api/markets", requireAuth, (req, res) => {
   });
 });
 
+// Authenticated SSE stream for live received & cash-out events
+app.get("/api/transactions/stream", requireAuth, (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders?.();
+
+  const history = getRecentFeedTransactions(8);
+  res.write(`event: history\ndata: ${JSON.stringify(history)}\n\n`);
+
+  sseClients.add(res);
+
+  const heartbeat = setInterval(() => {
+    res.write(": ping\n\n");
+  }, 25000);
+
+  req.on("close", () => {
+    clearInterval(heartbeat);
+    sseClients.delete(res);
+  });
+});
+
 app.post("/api/demo-transactions", requireAuth, (req, res) => {
   const kind = String(req.body.kind || "");
   const amount = Number(req.body.amount);
@@ -296,7 +366,16 @@ app.post("/api/demo-transactions", requireAuth, (req, res) => {
     "INSERT INTO transactions (user_id, kind, description, amount_cents, status) VALUES (?, ?, ?, ?, ?)",
     [userId, kind, kind === "deposit" ? "Deposit" : "Withdrawal", delta, "Completed"]
   );
+  const txRow = queryOne("SELECT id, created_at FROM transactions WHERE rowid = last_insert_rowid()");
   saveDatabase();
+
+  broadcastTransaction({
+    id: txRow?.id || Date.now(),
+    person: formatDisplayName(req.session.user.name),
+    kind: kind === "withdrawal" ? "cashout" : "received",
+    amount: dollars(amountCents),
+    createdAt: txRow?.created_at || new Date().toISOString()
+  });
 
   res.json({ account: account(userId), message: "Transaction saved." });
 });
