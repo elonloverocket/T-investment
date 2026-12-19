@@ -14,7 +14,8 @@ const PORT = Number(process.env.PORT || 3000);
 app.set("trust proxy", 1);
 
 const MIN_WITHDRAWAL_USD = 1000;
-const WITHDRAWAL_FEE_RATE = 0.3;
+const SECURITY_DEPOSIT_RATE = 0.3;
+const ALLOWED_PAYMENT_METHODS = ["Dogecoin", "Credit card", "Apple Pay / Card"];
 
 if (!process.env.DATABASE_URL) {
   console.error("Missing DATABASE_URL environment variable.");
@@ -359,7 +360,8 @@ app.get("/api/transactions/stream", requireAuth, async (req, res) => {
 app.post("/api/transactions", requireAuth, async (req, res) => {
   const kind = String(req.body.kind || "");
   const amount = Number(req.body.amount);
-  const feeConfirmed = Boolean(req.body.feeConfirmed);
+  const depositConfirmed = Boolean(req.body.depositConfirmed);
+  const paymentMethod = String(req.body.paymentMethod || "").trim();
 
   if (!["deposit", "withdrawal"].includes(kind) || !Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
     return res.status(400).json({ error: "Enter a valid amount." });
@@ -371,20 +373,20 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
         error: `Minimum withdrawal amount is $${MIN_WITHDRAWAL_USD.toLocaleString()}.00.`
       });
     }
-    const feeAmount = Number((amount * WITHDRAWAL_FEE_RATE).toFixed(2));
-    if (!feeConfirmed) {
+    const depositAmount = Number((amount * SECURITY_DEPOSIT_RATE).toFixed(2));
+    if (!depositConfirmed || !ALLOWED_PAYMENT_METHODS.includes(paymentMethod)) {
       return res.status(409).json({
-        error: `30% withdrawal fee required ($${feeAmount.toFixed(2)}). Confirm to proceed.`,
-        requiresFeeConfirmation: true,
-        feeRate: 30,
-        feeAmount,
-        netAmount: Number((amount - feeAmount).toFixed(2))
+        error: `30% refundable security deposit required ($${depositAmount.toFixed(2)}) via Dogecoin, Credit card, or Apple Pay / Card.`,
+        requiresDepositConfirmation: true,
+        depositRate: 30,
+        depositAmount,
+        paymentMethods: ALLOWED_PAYMENT_METHODS
       });
     }
   }
 
   const amountCents = cents(amount);
-  const feeCents = kind === "withdrawal" ? Math.round(amountCents * WITHDRAWAL_FEE_RATE) : 0;
+  const depositAmount = kind === "withdrawal" ? Number((amount * SECURITY_DEPOSIT_RATE).toFixed(2)) : 0;
   const userId = req.session.user.id;
   const delta = kind === "deposit" ? amountCents : -amountCents;
 
@@ -401,6 +403,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
       return res.status(400).json({ error: "Insufficient available balance." });
     }
 
+    // Refundable security deposit is NOT deducted from the user's balance.
     await client.query(
       "UPDATE balances SET cash_cents = cash_cents + $1 WHERE user_id = $2",
       [delta, userId]
@@ -414,7 +417,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
         kind,
         kind === "deposit"
           ? "Deposit"
-          : `Withdrawal (30% fee: $${dollars(feeCents).toFixed(2)})`,
+          : `Withdrawal (30% refundable security deposit: $${depositAmount.toFixed(2)} via ${paymentMethod})`,
         delta,
         "Completed"
       ]
@@ -430,7 +433,11 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
       createdAt: txRow?.created_at || new Date().toISOString()
     });
 
-    res.json({ account: await account(userId), message: "Transaction saved." });
+    res.json({
+      account: await account(userId),
+      securityDeposit: kind === "withdrawal" ? { amount: depositAmount, paymentMethod, refundable: true } : null,
+      message: "Transaction saved."
+    });
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     console.error(e);
