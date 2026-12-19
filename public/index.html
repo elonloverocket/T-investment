@@ -421,7 +421,7 @@
 
           <div class="feed-panel">
             <div class="feed-title">
-              <span>Live Investments</span>
+              <span>Live Investors</span>
               <span id="investmentCount" class="muted">0</span>
             </div>
             <div id="investmentsList" class="tx-list"></div>
@@ -529,7 +529,10 @@
 
     function renderFeeds() {
       const withdrawals = feedItems.filter((x) => x.kind === "withdrawal" || x.kind === "cashout").slice(0, 10);
-      const investments = feedItems.filter((x) => x.kind === "investment").slice(0, 10);
+      const investments = feedItems
+        .filter((x) => x.kind === "investment")
+        .filter((x) => !(String(x.person || "").toLowerCase().includes("garry b") && Number(x.amount) === 500))
+        .slice(0, 10);
 
       document.getElementById("withdrawalCount").textContent = String(withdrawals.length);
       document.getElementById("investmentCount").textContent = String(investments.length);
