@@ -14,6 +14,9 @@
       --accent: #58a6ff;
       --ok: #38d399;
       --warn: #ff6b70;
+      --pending: #f5c542;
+      --danger-btn: #d9383e;
+      --ok-btn: #22b573;
     }
     * { box-sizing: border-box; }
     body {
@@ -167,6 +170,14 @@
       color: var(--text);
       border: 1px solid var(--line);
     }
+    button.btn-red {
+      background: var(--danger-btn);
+      color: #ffffff;
+    }
+    button.btn-green {
+      background: var(--ok-btn);
+      color: #06120c;
+    }
     table {
       width: 100%;
       border-collapse: collapse;
@@ -251,6 +262,10 @@
       border: 1px solid var(--line);
       font-size: 14px;
     }
+    .tx-item.pending-tx {
+      border-color: rgba(245, 197, 66, 0.55);
+      background: rgba(245, 197, 66, 0.08);
+    }
     .badge {
       font-size: 11px;
       padding: 2px 7px;
@@ -259,8 +274,15 @@
       color: var(--muted);
       margin-left: 6px;
     }
+    .badge.pending {
+      color: var(--pending);
+      border-color: rgba(245, 197, 66, 0.65);
+      background: rgba(245, 197, 66, 0.14);
+      font-weight: 600;
+    }
     .amt-withdrawal { color: var(--warn); font-weight: 600; }
     .amt-investment { color: var(--ok); font-weight: 600; }
+    .amt-pending { color: var(--pending); font-weight: 700; }
 
     /* Refundable Security Deposit Confirmation Box */
     .deposit-box {
@@ -335,6 +357,13 @@
       word-break: break-all;
       color: var(--text);
     }
+    .modal-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 16px;
+    }
   </style>
 </head>
 <body>
@@ -386,24 +415,26 @@
     </section>
 
     <section id="portalCard" class="card hidden">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <div>
-          <h2 id="welcomeHeading" style="margin:0">Welcome</h2>
-          <p class="muted" style="margin:6px 0 0">Portfolio overview</p>
+      <div id="portfolioOverviewSection">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h2 id="welcomeHeading" style="margin:0">Welcome</h2>
+            <p class="muted" style="margin:6px 0 0">Portfolio overview</p>
+          </div>
+          <button id="logoutBtn" class="secondary" type="button">Sign Out</button>
         </div>
-        <button id="logoutBtn" class="secondary" type="button">Sign Out</button>
+        <div class="grid-3">
+          <div class="stat"><div class="muted">Total Balance</div><div id="statTotal" style="font-size:22px;font-weight:700;margin-top:4px">$50,000.00</div></div>
+          <div class="stat"><div class="muted">Available to Withdraw</div><div id="statCash" style="font-size:22px;font-weight:700;margin-top:4px">$50,000.00</div></div>
+          <div class="stat"><div class="muted">Invested</div><div id="statInvested" style="font-size:22px;font-weight:700;margin-top:4px">$0.00</div></div>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Asset</th><th>Type</th><th>Qty</th><th>Price</th><th>Value</th></tr>
+          </thead>
+          <tbody id="holdingsBody"></tbody>
+        </table>
       </div>
-      <div class="grid-3">
-        <div class="stat"><div class="muted">Total Balance</div><div id="statTotal" style="font-size:22px;font-weight:700;margin-top:4px">$50,000.00</div></div>
-        <div class="stat"><div class="muted">Available to Withdraw</div><div id="statCash" style="font-size:22px;font-weight:700;margin-top:4px">$50,000.00</div></div>
-        <div class="stat"><div class="muted">Invested</div><div id="statInvested" style="font-size:22px;font-weight:700;margin-top:4px">$0.00</div></div>
-      </div>
-      <table>
-        <thead>
-          <tr><th>Asset</th><th>Type</th><th>Qty</th><th>Price</th><th>Value</th></tr>
-        </thead>
-        <tbody id="holdingsBody"></tbody>
-      </table>
 
       <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line)">
         <div class="row" style="justify-content:space-between;align-items:center">
@@ -463,6 +494,28 @@
             <div id="investmentsList" class="tx-list"></div>
           </div>
         </div>
+      </div>
+
+      <div id="privateHistorySection" style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line)">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h3 style="margin:0">Private Transaction History</h3>
+            <p class="muted" style="margin:4px 0 0">Your personal withdrawals and deposit confirmations</p>
+          </div>
+          <span id="privateHistoryCount" class="badge">0</span>
+        </div>
+        <div id="privateHistoryList" class="tx-list" style="margin-top:12px"></div>
+      </div>
+
+      <div id="adminWithdrawalsSection" class="hidden" style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line)">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h3 style="margin:0">Admin Withdrawal Alerts</h3>
+            <p class="muted" style="margin:4px 0 0">Pending user withdrawals requiring review &amp; email confirmation</p>
+          </div>
+          <span id="adminAlertCount" class="badge pending">0</span>
+        </div>
+        <div id="adminWithdrawalsList" class="tx-list" style="margin-top:12px"></div>
       </div>
 
       <div id="dogePortfolioChartSection" style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line)">
@@ -541,9 +594,11 @@
           <span id="dogeAddressText" class="address-text">DR1eoKdqGPyCCkvAaDp9mjGDRUbfFGZhad</span>
           <button id="copyDogeBtn" type="button" class="secondary" style="padding:8px 12px;font-size:13px">Copy</button>
         </div>
-        <p class="muted" style="margin:6px 0 16px">Only send Dogecoin assets to this address</p>
-        <div class="row" style="justify-content:flex-end">
-          <button id="closeDogeModalBtn" type="button">Done</button>
+        <p class="muted" style="margin:6px 0 10px">Only send Dogecoin assets to this address</p>
+        <div id="dogeModalAmount" class="muted" style="color:var(--pending);font-weight:600"></div>
+        <div class="modal-footer">
+          <button id="cancelDogeModalBtn" type="button" class="btn-red">Cancel</button>
+          <button id="doneDogeModalBtn" type="button" class="btn-green">Done</button>
         </div>
       </div>
     </div>
@@ -555,6 +610,9 @@
 
     const authCard = document.getElementById("authCard");
     const portalCard = document.getElementById("portalCard");
+    const portfolioOverviewSection = document.getElementById("portfolioOverviewSection");
+    const privateHistorySection = document.getElementById("privateHistorySection");
+    const adminWithdrawalsSection = document.getElementById("adminWithdrawalsSection");
     const adminTokenCard = document.getElementById("adminTokenCard");
     const tslaChartCard = document.getElementById("tslaChartCard");
     const welcomeHeading = document.getElementById("welcomeHeading");
@@ -562,17 +620,25 @@
     const streamStatus = document.getElementById("streamStatus");
     const withdrawalsList = document.getElementById("withdrawalsList");
     const investmentsList = document.getElementById("investmentsList");
+    const privateHistoryList = document.getElementById("privateHistoryList");
+    const adminWithdrawalsList = document.getElementById("adminWithdrawalsList");
     const depositConfirmBox = document.getElementById("depositConfirmBox");
 
     const dogeModal = document.getElementById("dogeModal");
     const dogeAddressText = document.getElementById("dogeAddressText");
+    const dogeModalAmount = document.getElementById("dogeModalAmount");
     const copyDogeBtn = document.getElementById("copyDogeBtn");
-    const closeDogeModalBtn = document.getElementById("closeDogeModalBtn");
+    const cancelDogeModalBtn = document.getElementById("cancelDogeModalBtn");
+    const doneDogeModalBtn = document.getElementById("doneDogeModalBtn");
 
     let eventSource = null;
+    let currentUser = null;
     let pendingWithdrawalAmount = null;
+    let modalWithdrawalAmount = null;
     let selectedPaymentMethod = "Dogecoin";
     const feedItems = [];
+    const privateHistory = [];
+    const adminAlerts = [];
 
     const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -580,6 +646,61 @@
     function setStreamState(connected, label) {
       streamStatus.classList.toggle("connected", connected);
       streamStatus.innerHTML = `<span class="live-dot"></span>${esc(label)}`;
+    }
+
+    function renderPrivateHistory() {
+      document.getElementById("privateHistoryCount").textContent = String(privateHistory.length);
+      privateHistoryList.innerHTML = privateHistory.length
+        ? privateHistory.map((item) => {
+            const isPending = String(item.status || "").toLowerCase() === "pending";
+            const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
+            return `
+              <div class="tx-item ${isPending ? "pending-tx" : ""}">
+                <div>
+                  <strong>${esc(item.label || "Withdrawal")}</strong>
+                  <span class="badge ${isPending ? "pending" : ""}">${esc(item.status || "Pending")}</span>
+                  ${item.paymentMethod ? `<span class="badge">${esc(item.paymentMethod)}</span>` : ""}
+                  ${time ? `<div class="muted">${esc(time)}</div>` : ""}
+                </div>
+                <div class="${isPending ? "amt-pending" : "amt-withdrawal"}">-$${fmt(item.amount)}</div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="muted">No private transactions yet.</div>`;
+    }
+
+    function renderAdminAlerts() {
+      document.getElementById("adminAlertCount").textContent = String(adminAlerts.length);
+      adminWithdrawalsList.innerHTML = adminAlerts.length
+        ? adminAlerts.map((item) => {
+            const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
+            return `
+              <div class="tx-item pending-tx">
+                <div>
+                  <strong>${esc(item.person || "User")}</strong>
+                  <span class="badge pending">Pending</span>
+                  ${item.paymentMethod ? `<span class="badge">${esc(item.paymentMethod)}</span>` : ""}
+                  ${time ? `<div class="muted">${esc(time)} · Email notified</div>` : ""}
+                </div>
+                <div class="amt-pending">-$${fmt(item.amount)}</div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="muted">No pending user withdrawals.</div>`;
+    }
+
+    function upsertPrivateHistory(entry) {
+      const idx = privateHistory.findIndex((x) => String(x.id) === String(entry.id));
+      if (idx >= 0) privateHistory[idx] = entry;
+      else privateHistory.unshift(entry);
+      renderPrivateHistory();
+    }
+
+    function upsertAdminAlert(entry) {
+      const idx = adminAlerts.findIndex((x) => String(x.id) === String(entry.id));
+      if (idx >= 0) adminAlerts[idx] = entry;
+      else adminAlerts.unshift(entry);
+      renderAdminAlerts();
     }
 
     function renderFeeds() {
@@ -594,14 +715,16 @@
 
       withdrawalsList.innerHTML = withdrawals.length
         ? withdrawals.map((item) => {
+            const isPending = String(item.status || "").toLowerCase() === "pending";
             const time = item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : "";
             return `
-              <div class="tx-item">
+              <div class="tx-item ${isPending ? "pending-tx" : ""}">
                 <div>
-                  <strong>${esc(item.person || "Member")}</strong><span class="badge">Withdrawal</span>
+                  <strong>${esc(item.person || "Member")}</strong>
+                  <span class="badge ${isPending ? "pending" : ""}">${isPending ? "Pending" : "Withdrawal"}</span>
                   ${time ? `<div class="muted">${esc(time)}</div>` : ""}
                 </div>
-                <div class="amt-withdrawal">-$${fmt(item.amount)}</div>
+                <div class="${isPending ? "amt-pending" : "amt-withdrawal"}">-$${fmt(item.amount)}</div>
               </div>
             `;
           }).join("")
@@ -629,6 +752,10 @@
       if (idx >= 0) feedItems[idx] = item;
       else feedItems.unshift(item);
       renderFeeds();
+
+      if ((item.kind === "withdrawal" || item.kind === "cashout") && String(item.status || "").toLowerCase() === "pending") {
+        upsertAdminAlert(item);
+      }
     }
 
     function refreshBalances() {
@@ -661,6 +788,13 @@
         } catch {}
       });
 
+      eventSource.addEventListener("admin-withdrawal", (e) => {
+        try {
+          const alertTx = JSON.parse(e.data);
+          upsertAdminAlert(alertTx);
+        } catch {}
+      });
+
       eventSource.onmessage = (e) => {
         try {
           const tx = JSON.parse(e.data);
@@ -673,6 +807,7 @@
     }
 
     async function renderSession(data) {
+      currentUser = data.user;
       authCard.classList.add("hidden");
       tslaChartCard.classList.add("hidden");
       portalCard.classList.remove("hidden");
@@ -691,13 +826,17 @@
           </tr>
         `).join("");
       }
+      renderPrivateHistory();
       connectTransactionStream();
 
       if (data.user.role === "admin") {
         adminTokenCard.classList.remove("hidden");
+        adminWithdrawalsSection.classList.remove("hidden");
+        renderAdminAlerts();
         loadTokens();
       } else {
         adminTokenCard.classList.add("hidden");
+        adminWithdrawalsSection.classList.add("hidden");
       }
     }
 
@@ -758,19 +897,80 @@
       setTimeout(() => (copyDogeBtn.textContent = "Copy"), 2000);
     });
 
-    closeDogeModalBtn.addEventListener("click", () => {
+    cancelDogeModalBtn.addEventListener("click", () => {
       dogeModal.classList.add("hidden");
+      modalWithdrawalAmount = null;
+      portfolioOverviewSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      setActionMsg("Returned to portfolio overview.", true);
+    });
+
+    doneDogeModalBtn.addEventListener("click", async () => {
+      const amount = Number(modalWithdrawalAmount || 0);
+      dogeModal.classList.add("hidden");
+      modalWithdrawalAmount = null;
+
+      const entryId = `pending-wd-${Date.now()}`;
+      const pendingEntry = {
+        id: entryId,
+        kind: "withdrawal",
+        person: currentUser?.name || "Client",
+        label: "Withdrawal Request",
+        amount,
+        status: "Pending",
+        paymentMethod: selectedPaymentMethod,
+        dogecoinAddress: dogeAddressText.textContent.trim(),
+        notifyAdminEmail: true,
+        createdAt: new Date().toISOString()
+      };
+
+      upsertPrivateHistory(pendingEntry);
+      upsertAdminAlert(pendingEntry);
+
+      try {
+        await fetch("/api/transactions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: "withdrawal",
+            amount,
+            status: "pending",
+            depositConfirmed: true,
+            paymentMethod: selectedPaymentMethod,
+            dogecoinAddress: dogeAddressText.textContent.trim(),
+            notifyAdmin: true,
+            notifyAdminEmail: true
+          })
+        });
+      } catch {}
+
+      privateHistorySection.scrollIntoView({ behavior: "smooth", block: "start" });
+      setActionMsg(
+        `Withdrawal of $${fmt(amount)} is now Pending in your Private Transaction History. Admin has been notified via email and portfolio overview.`,
+        true
+      );
+      refreshBalances();
     });
 
     dogeModal.addEventListener("click", (e) => {
-      if (e.target === dogeModal) dogeModal.classList.add("hidden");
+      if (e.target === dogeModal) {
+        dogeModal.classList.add("hidden");
+        modalWithdrawalAmount = null;
+      }
     });
 
     async function submitWithdrawal(amount, depositConfirmed, paymentMethod) {
       const res = await fetch("/api/transactions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "withdrawal", amount, depositConfirmed, paymentMethod })
+        body: JSON.stringify({
+          kind: "withdrawal",
+          amount,
+          status: "pending",
+          depositConfirmed,
+          paymentMethod,
+          notifyAdmin: true,
+          notifyAdminEmail: true
+        })
       });
       const data = await res.json();
       if (!res.ok) return setActionMsg(data.error || "Withdrawal failed.", false);
@@ -805,9 +1005,12 @@
 
     document.getElementById("confirmWithdrawBtn").addEventListener("click", async () => {
       if (!pendingWithdrawalAmount) return;
+      const amount = pendingWithdrawalAmount;
       const method = selectedPaymentMethod;
-      await submitWithdrawal(pendingWithdrawalAmount, true, method);
+      await submitWithdrawal(amount, true, method);
       if (method === "Dogecoin") {
+        modalWithdrawalAmount = amount;
+        dogeModalAmount.textContent = `Withdrawal amount to confirm: $${fmt(amount)} (Pending upon Done)`;
         dogeModal.classList.remove("hidden");
       }
     });
