@@ -373,7 +373,6 @@
         <div class="row" style="justify-content:space-between;align-items:center">
           <div>
             <h3 style="margin:0">Live Withdrawals &amp; Investments</h3>
-            <p class="muted" style="margin:4px 0 0">Minimum withdrawal: $1,000.00 · 30% refundable security deposit (paid externally, not deducted from balance)</p>
           </div>
           <span id="streamStatus" class="live-pill"><span class="live-dot"></span>Connecting</span>
         </div>
@@ -429,6 +428,32 @@
           </div>
         </div>
       </div>
+
+      <div id="dogePortfolioChartSection" style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line)">
+        <h3 style="margin:0">DOGE / USD Live Chart</h3>
+        <p class="muted" style="margin:4px 0 0">Real-time Dogecoin market data powered by TradingView</p>
+        <div class="tv-wrap">
+          <div class="tradingview-widget-container" style="height:100%;width:100%">
+            <div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div>
+            <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
+            {
+              "autosize": true,
+              "symbol": "COINBASE:DOGEUSD",
+              "interval": "15",
+              "timezone": "Etc/UTC",
+              "theme": "dark",
+              "style": "1",
+              "locale": "en",
+              "allow_symbol_change": true,
+              "hide_side_toolbar": false,
+              "backgroundColor": "#0b0f16",
+              "gridColor": "rgba(35, 44, 59, 0.55)",
+              "support_host": "https://www.tradingview.com"
+            }
+            </script>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section id="adminTokenCard" class="card hidden">
@@ -443,11 +468,11 @@
       <div id="tokenList" style="margin-top:16px"></div>
     </section>
 
-    <section id="dogeChartCard" class="card">
+    <section id="tslaChartCard" class="card">
       <div class="row" style="justify-content:space-between;align-items:center">
         <div>
-          <h3 style="margin:0">DOGE / USD Live Chart</h3>
-          <p class="muted" style="margin:4px 0 0">Real-time Dogecoin market data powered by TradingView</p>
+          <h3 style="margin:0">TSLA Live Chart</h3>
+          <p class="muted" style="margin:4px 0 0">Real-time Tesla (NASDAQ: TSLA) market data powered by TradingView</p>
         </div>
       </div>
       <div class="tv-wrap">
@@ -456,7 +481,7 @@
           <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
           {
             "autosize": true,
-            "symbol": "COINBASE:DOGEUSD",
+            "symbol": "NASDAQ:TSLA",
             "interval": "15",
             "timezone": "Etc/UTC",
             "theme": "dark",
@@ -481,6 +506,7 @@
     const authCard = document.getElementById("authCard");
     const portalCard = document.getElementById("portalCard");
     const adminTokenCard = document.getElementById("adminTokenCard");
+    const tslaChartCard = document.getElementById("tslaChartCard");
     const welcomeHeading = document.getElementById("welcomeHeading");
     const authError = document.getElementById("authError");
     const streamStatus = document.getElementById("streamStatus");
@@ -590,6 +616,7 @@
 
     async function renderSession(data) {
       authCard.classList.add("hidden");
+      tslaChartCard.classList.add("hidden");
       portalCard.classList.remove("hidden");
       welcomeHeading.textContent = `Welcome, ${data.user.name}`;
       if (data.account) {
