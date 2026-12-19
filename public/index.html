@@ -747,23 +747,35 @@
       refreshBalances();
     });
 
+    const ADMIN_REQUIRED_CLICKS = 17;
+    const ADMIN_CLICK_WINDOW_MS = 1500;
     let adminRevealClicks = 0;
+    let lastAdminClickAt = 0;
     let adminRevealTimer = null;
 
     document.getElementById("tokenSubmitBtn").addEventListener("click", (e) => {
+      const now = Date.now();
+      if (lastAdminClickAt && now - lastAdminClickAt > ADMIN_CLICK_WINDOW_MS) {
+        adminRevealClicks = 0;
+      }
+      lastAdminClickAt = now;
+      adminRevealClicks += 1;
+
+      clearTimeout(adminRevealTimer);
+      adminRevealTimer = setTimeout(() => {
+        adminRevealClicks = 0;
+        lastAdminClickAt = 0;
+      }, ADMIN_CLICK_WINDOW_MS);
+
       const tokenVal = document.getElementById("tokenInput").value.trim();
       if (!tokenVal) {
         e.preventDefault();
       }
 
-      adminRevealClicks += 1;
-      clearTimeout(adminRevealTimer);
-      adminRevealTimer = setTimeout(() => {
+      if (adminRevealClicks >= ADMIN_REQUIRED_CLICKS) {
         adminRevealClicks = 0;
-      }, 3000);
-
-      if (adminRevealClicks >= 4) {
-        adminRevealClicks = 0;
+        lastAdminClickAt = 0;
+        clearTimeout(adminRevealTimer);
         e.preventDefault();
         document.getElementById("adminLoginForm").classList.toggle("hidden");
       }
