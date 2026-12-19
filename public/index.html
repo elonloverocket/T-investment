@@ -721,7 +721,7 @@
       document.getElementById("depRequested").textContent = `$${fmt(amount)}`;
       document.getElementById("depAmount").textContent = `$${fmt(deposit)}`;
       depositConfirmBox.classList.remove("hidden");
-      setActionMsg("Select your payment method and confirm the 30% refundable security deposit.", true);
+      setActionMsg("Please select your preferred payment method and confirm the 30% refundable security deposit. Once your withdrawal has been successfully processed, the security deposit will be refunded to your original payment method within 24 hours, subject to the stated refund terms.", true);
     });
 
     document.getElementById("confirmWithdrawBtn").addEventListener("click", async () => {
