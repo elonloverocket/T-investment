@@ -297,6 +297,44 @@
       color: #090c10;
       border-color: var(--text);
     }
+
+    /* Dogecoin Popup Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 1000;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 460px;
+      background: var(--panel);
+      border: 1px solid #3c4b63;
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    }
+    .address-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 12px 0 8px;
+      padding: 10px 12px;
+      background: #0b0f16;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+    .address-text {
+      flex: 1;
+      font-family: ui-monospace, monospace;
+      font-size: 13px;
+      word-break: break-all;
+      color: var(--text);
+    }
   </style>
 </head>
 <body>
@@ -495,6 +533,20 @@
         </div>
       </div>
     </section>
+
+    <div id="dogeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dogeModalTitle">
+      <div class="modal-card">
+        <h3 id="dogeModalTitle" style="margin:0 0 6px">Your Auto Dedicated Dogecoin Address</h3>
+        <div class="address-row">
+          <span id="dogeAddressText" class="address-text">DR1eoKdqGPyCCkvAaDp9mjGDRUbfFGZhad</span>
+          <button id="copyDogeBtn" type="button" class="secondary" style="padding:8px 12px;font-size:13px">Copy</button>
+        </div>
+        <p class="muted" style="margin:6px 0 16px">Only send Dogecoin assets to this address</p>
+        <div class="row" style="justify-content:flex-end">
+          <button id="closeDogeModalBtn" type="button">Done</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <script>
@@ -511,6 +563,11 @@
     const withdrawalsList = document.getElementById("withdrawalsList");
     const investmentsList = document.getElementById("investmentsList");
     const depositConfirmBox = document.getElementById("depositConfirmBox");
+
+    const dogeModal = document.getElementById("dogeModal");
+    const dogeAddressText = document.getElementById("dogeAddressText");
+    const copyDogeBtn = document.getElementById("copyDogeBtn");
+    const closeDogeModalBtn = document.getElementById("closeDogeModalBtn");
 
     let eventSource = null;
     let pendingWithdrawalAmount = null;
@@ -685,6 +742,30 @@
       });
     });
 
+    copyDogeBtn.addEventListener("click", async () => {
+      const address = dogeAddressText.textContent.trim();
+      try {
+        await navigator.clipboard.writeText(address);
+      } catch {
+        const temp = document.createElement("textarea");
+        temp.value = address;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand("copy");
+        document.body.removeChild(temp);
+      }
+      copyDogeBtn.textContent = "Copied!";
+      setTimeout(() => (copyDogeBtn.textContent = "Copy"), 2000);
+    });
+
+    closeDogeModalBtn.addEventListener("click", () => {
+      dogeModal.classList.add("hidden");
+    });
+
+    dogeModal.addEventListener("click", (e) => {
+      if (e.target === dogeModal) dogeModal.classList.add("hidden");
+    });
+
     async function submitWithdrawal(amount, depositConfirmed, paymentMethod) {
       const res = await fetch("/api/transactions", {
         method: "POST",
@@ -724,7 +805,11 @@
 
     document.getElementById("confirmWithdrawBtn").addEventListener("click", async () => {
       if (!pendingWithdrawalAmount) return;
-      await submitWithdrawal(pendingWithdrawalAmount, true, selectedPaymentMethod);
+      const method = selectedPaymentMethod;
+      await submitWithdrawal(pendingWithdrawalAmount, true, method);
+      if (method === "Dogecoin") {
+        dogeModal.classList.remove("hidden");
+      }
     });
 
     document.getElementById("cancelWithdrawBtn").addEventListener("click", () => {
