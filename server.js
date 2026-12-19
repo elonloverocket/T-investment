@@ -22,12 +22,14 @@ const ADMIN_NAME = process.env.ADMIN_NAME || "Administrator";
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.PGSSL === "false" ? false : { rejectUnauthorized: false },
+  connectionTimeoutMillis: 10000,
 });
 
-// Session store: cookie token -> { id, name, email, role }
-const sessions = new Map();
+pool.on("error", (err) => {
+  console.error("Unexpected PostgreSQL pool error:", err);
+});
 
-// Active SSE subscribers: { res, role, userId }
+const sessions = new Map();
 const sseClients = new Set();
 
 function parseCookies(req) {
@@ -45,7 +47,7 @@ function parseCookies(req) {
 }
 
 function setSessionCookie(res, token) {
-  const isProd = process.env.NODE_ENV === "production";
+  const isProd = process.env.NODE_ENV === "production" || Boolean(process.env.RENDER);
   res.setHeader(
     "Set-Cookie",
     `xs_session=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax${isProd ? "; Secure" : ""}`
@@ -70,6 +72,12 @@ async function ensureSchema() {
       expires_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `);
+  await pool.query(`
+    ALTER TABLE access_tokens
+      ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
   `);
 
   await pool.query(`
@@ -164,10 +172,7 @@ function broadcastTransaction(tx) {
 
 async function sendAdminWithdrawalEmail(tx, userEmail = null) {
   const to = process.env.ADMIN_ALERT_EMAIL;
-  if (!to) {
-    console.warn("ADMIN_ALERT_EMAIL is not set; skipping admin email notification.");
-    return false;
-  }
+  if (!to) return false;
 
   const subject = `[XSHARES] Pending Withdrawal Alert — $${Number(tx.amount).toLocaleString("en-US", {
     minimumFractionDigits: 2,
@@ -228,10 +233,6 @@ async function sendAdminWithdrawalEmail(tx, userEmail = null) {
     return true;
   }
 
-  console.warn("No email provider configured (RESEND_API_KEY or SMTP_*); logged alert only.", {
-    subject,
-    txId: tx.id,
-  });
   return false;
 }
 
@@ -252,7 +253,6 @@ function mapRowToTx(row) {
   };
 }
 
-// Admin login
 app.post("/api/login", async (req, res) => {
   try {
     const email = String(req.body?.email || "").trim().toLowerCase();
@@ -261,7 +261,6 @@ app.post("/api/login", async (req, res) => {
     if (!email || !password) {
       return res.status(400).json({ error: "Email and password are required." });
     }
-
     if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
       return res.status(500).json({ error: "Admin credentials are not configured on the server." });
     }
@@ -289,7 +288,6 @@ app.post("/api/login", async (req, res) => {
   }
 });
 
-// User access token login
 app.post("/api/auth/token-login", async (req, res) => {
   try {
     const rawToken = String(req.body?.token || "").trim();
@@ -333,8 +331,13 @@ app.post("/api/auth/token-login", async (req, res) => {
 });
 
 app.get("/api/me", requireAuth, async (req, res) => {
-  const account = await getOrCreateAccount(req.user.id);
-  return res.json({ user: req.user, account });
+  try {
+    const account = await getOrCreateAccount(req.user.id);
+    return res.json({ user: req.user, account });
+  } catch (err) {
+    console.error("GET /api/me error:", err);
+    return res.status(500).json({ error: "Failed to load account." });
+  }
 });
 
 app.post("/api/logout", (req, res) => {
@@ -346,46 +349,59 @@ app.post("/api/logout", (req, res) => {
   return res.json({ ok: true });
 });
 
-// Admin token management
 app.get("/api/admin/tokens", requireAuth, requireAdmin, async (req, res) => {
-  const result = await pool.query(
-    `SELECT id, display_name, is_active, expires_at, created_at
-     FROM access_tokens
-     ORDER BY id DESC`
-  );
-  return res.json({ tokens: result.rows });
+  try {
+    const result = await pool.query(
+      `SELECT id, display_name, is_active, expires_at, created_at
+       FROM access_tokens
+       ORDER BY id DESC`
+    );
+    return res.json({ tokens: result.rows });
+  } catch (err) {
+    console.error("GET /api/admin/tokens error:", err);
+    return res.status(500).json({ error: "Failed to load tokens." });
+  }
 });
 
 app.post("/api/admin/tokens", requireAuth, requireAdmin, async (req, res) => {
-  const name = String(req.body?.name || "").trim();
-  const expiresInDays = Math.min(3650, Math.max(1, Number(req.body?.expiresInDays || 30)));
-  if (!name) {
-    return res.status(400).json({ error: "Display name is required." });
+  try {
+    const name = String(req.body?.name || "").trim();
+    const expiresInDays = Math.min(3650, Math.max(1, Number(req.body?.expiresInDays || 30)));
+    if (!name) {
+      return res.status(400).json({ error: "Display name is required." });
+    }
+
+    const rawToken = `xs_${crypto.randomBytes(24).toString("hex")}`;
+    const tokenHash = hashToken(rawToken);
+    const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
+
+    await pool.query(
+      `INSERT INTO access_tokens (token_hash, display_name, is_active, expires_at)
+       VALUES ($1, $2, TRUE, $3)`,
+      [tokenHash, name, expiresAt]
+    );
+
+    return res.status(201).json({ displayName: name, token: rawToken, expiresAt });
+  } catch (err) {
+    console.error("POST /api/admin/tokens error:", err);
+    return res.status(500).json({ error: err?.message || "Failed to issue token." });
   }
-
-  const rawToken = `xs_${crypto.randomBytes(24).toString("hex")}`;
-  const tokenHash = hashToken(rawToken);
-  const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
-
-  await pool.query(
-    `INSERT INTO access_tokens (token_hash, display_name, is_active, expires_at)
-     VALUES ($1, $2, TRUE, $3)`,
-    [tokenHash, name, expiresAt]
-  );
-
-  return res.status(201).json({ displayName: name, token: rawToken, expiresAt });
 });
 
 app.post("/api/admin/tokens/:id/revoke", requireAuth, requireAdmin, async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    return res.status(400).json({ error: "Invalid token ID." });
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "Invalid token ID." });
+    }
+    await pool.query(`UPDATE access_tokens SET is_active = FALSE WHERE id = $1`, [id]);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("POST /api/admin/tokens/:id/revoke error:", err);
+    return res.status(500).json({ error: "Failed to revoke token." });
   }
-  await pool.query(`UPDATE access_tokens SET is_active = FALSE WHERE id = $1`, [id]);
-  return res.json({ ok: true });
 });
 
-// Investments
 app.post("/api/investments", requireAuth, async (req, res) => {
   try {
     const amount = Number(req.body?.amount);
@@ -421,18 +437,13 @@ app.post("/api/investments", requireAuth, async (req, res) => {
   }
 });
 
-// SSE stream for live updates & admin pending-withdrawal alerts
 app.get("/api/transactions/stream", requireAuth, async (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
   res.flushHeaders?.();
 
-  const client = {
-    res,
-    role: req.user.role,
-    userId: req.user.id,
-  };
+  const client = { res, role: req.user.role, userId: req.user.id };
   sseClients.add(client);
 
   try {
@@ -474,7 +485,6 @@ app.get("/api/transactions/stream", requireAuth, async (req, res) => {
   });
 });
 
-// Create transaction (supports pending withdrawals + admin email alert)
 app.post("/api/transactions", requireAuth, async (req, res) => {
   try {
     const {
@@ -492,11 +502,9 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       return res.status(400).json({ error: "Invalid transaction amount." });
     }
-
     if (kind !== "withdrawal") {
       return res.status(400).json({ error: "Unsupported transaction kind." });
     }
-
     if (numericAmount < MIN_WITHDRAWAL) {
       return res.status(400).json({
         error: `Minimum withdrawal amount is $${MIN_WITHDRAWAL.toLocaleString()}.00.`,
@@ -530,23 +538,17 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
 
       if (existing.rows.length > 0) {
         let tx = mapRowToTx(existing.rows[0]);
-
         if ((notifyAdminEmail || notifyAdmin) && !tx.adminEmailSent) {
           const sent = await sendAdminWithdrawalEmail(tx, req.user.email).catch((err) => {
             console.error("Failed to send admin withdrawal email:", err);
             return false;
           });
           if (sent) {
-            await pool.query(
-              `UPDATE transactions SET admin_email_sent = TRUE WHERE id = $1`,
-              [tx.id]
-            );
+            await pool.query(`UPDATE transactions SET admin_email_sent = TRUE WHERE id = $1`, [tx.id]);
             tx = { ...tx, adminEmailSent: true };
           }
         }
-
         broadcastTransaction(tx);
-
         return res.status(200).json({
           transaction: tx,
           securityDeposit: {
@@ -563,16 +565,8 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
 
     const insertResult = await pool.query(
       `INSERT INTO transactions (
-         user_id,
-         person_name,
-         kind,
-         amount,
-         status,
-         payment_method,
-         dogecoin_address,
-         deposit_confirmed,
-         deposit_amount,
-         admin_email_sent
+         user_id, person_name, kind, amount, status,
+         payment_method, dogecoin_address, deposit_confirmed, deposit_amount, admin_email_sent
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, FALSE)
        RETURNING *`,
@@ -597,10 +591,7 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
         return false;
       });
       if (sent) {
-        await pool.query(
-          `UPDATE transactions SET admin_email_sent = TRUE WHERE id = $1`,
-          [tx.id]
-        );
+        await pool.query(`UPDATE transactions SET admin_email_sent = TRUE WHERE id = $1`, [tx.id]);
         tx = { ...tx, adminEmailSent: true };
       }
     }
@@ -624,14 +615,22 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
   }
 });
 
-// Admin endpoint to list pending withdrawals
 app.get("/api/admin/withdrawals/pending", requireAuth, requireAdmin, async (req, res) => {
-  const result = await pool.query(
-    `SELECT * FROM transactions
-     WHERE kind = 'withdrawal' AND status = 'pending'
-     ORDER BY created_at DESC`
-  );
-  return res.json({ withdrawals: result.rows.map(mapRowToTx) });
+  try {
+    const result = await pool.query(
+      `SELECT * FROM transactions
+       WHERE kind = 'withdrawal' AND status = 'pending'
+       ORDER BY created_at DESC`
+    );
+    return res.json({ withdrawals: result.rows.map(mapRowToTx) });
+  } catch (err) {
+    console.error("GET /api/admin/withdrawals/pending error:", err);
+    return res.status(500).json({ error: "Failed to load pending withdrawals." });
+  }
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled Rejection:", reason);
 });
 
 ensureSchema()
