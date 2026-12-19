@@ -79,6 +79,18 @@ async function ensureSchema() {
       ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
   `);
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'access_tokens' AND column_name = 'user_id'
+      ) THEN
+        ALTER TABLE access_tokens ALTER COLUMN user_id DROP NOT NULL;
+      END IF;
+    END $$;
+  `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS accounts (
