@@ -405,7 +405,6 @@
         <input id="tokenInput" type="password" placeholder="xs_..." autocomplete="off" />
         <button id="tokenSubmitBtn" type="submit">Sign In with Token</button>
       </form>
-      <p id="adminTriggerHint" class="muted" style="margin:8px 0 0;font-size:12px"></p>
       <p id="authError" class="muted" style="color:#ff6b70"></p>
 
       <form id="adminLoginForm" class="row hidden" style="margin-top:12px" novalidate>
@@ -617,7 +616,6 @@
     const adminTokenCard = document.getElementById("adminTokenCard");
     const tslaChartCard = document.getElementById("tslaChartCard");
     const welcomeHeading = document.getElementById("welcomeHeading");
-    const adminTriggerHint = document.getElementById("adminTriggerHint");
     const authError = document.getElementById("authError");
     const streamStatus = document.getElementById("streamStatus");
     const withdrawalsList = document.getElementById("withdrawalsList");
@@ -1092,7 +1090,6 @@
       adminRevealTimer = setTimeout(() => {
         adminRevealClicks = 0;
         lastAdminClickAt = 0;
-        adminTriggerHint.textContent = "";
       }, ADMIN_CLICK_WINDOW_MS);
 
       const tokenVal = document.getElementById("tokenInput").value.trim();
@@ -1104,9 +1101,6 @@
         e.preventDefault();
         const form = document.getElementById("adminLoginForm");
         form.classList.toggle("hidden");
-        adminTriggerHint.textContent = form.classList.contains("hidden")
-          ? "Admin Sign-In hidden."
-          : "Admin Sign-In unlocked.";
         if (!form.classList.contains("hidden")) {
           document.getElementById("adminEmail").focus();
         }
@@ -1115,7 +1109,6 @@
 
       if (!tokenVal) {
         e.preventDefault();
-        adminTriggerHint.textContent = `Admin trigger streak: ${adminRevealClicks}/${ADMIN_REQUIRED_CLICKS}`;
       }
     });
 
