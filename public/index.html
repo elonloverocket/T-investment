@@ -190,7 +190,7 @@
       border-top: 1px solid var(--line);
     }
     .muted { color: var(--muted); font-size: 14px; }
-    .hidden { display: none; }
+    .hidden { display: none !important; }
     .token-box {
       margin-top: 12px;
       padding: 12px;
@@ -643,6 +643,21 @@
     const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+    function closeDogeModal() {
+      dogeModal.classList.add("hidden");
+      modalWithdrawalAmount = null;
+    }
+
+    function openDogeModal(amount) {
+      if (!currentUser || portalCard.classList.contains("hidden")) {
+        closeDogeModal();
+        return;
+      }
+      modalWithdrawalAmount = amount;
+      dogeModalAmount.textContent = `Withdrawal amount to confirm: $${fmt(amount)} (Pending upon Done)`;
+      dogeModal.classList.remove("hidden");
+    }
+
     function setStreamState(connected, label) {
       streamStatus.classList.toggle("connected", connected);
       streamStatus.innerHTML = `<span class="live-dot"></span>${esc(label)}`;
@@ -807,6 +822,15 @@
     }
 
     async function renderSession(data) {
+      closeDogeModal();
+      if (!data?.user) {
+        currentUser = null;
+        portalCard.classList.add("hidden");
+        authCard.classList.remove("hidden");
+        tslaChartCard.classList.remove("hidden");
+        return;
+      }
+
       currentUser = data.user;
       authCard.classList.add("hidden");
       tslaChartCard.classList.add("hidden");
@@ -898,16 +922,21 @@
     });
 
     cancelDogeModalBtn.addEventListener("click", () => {
-      dogeModal.classList.add("hidden");
-      modalWithdrawalAmount = null;
-      portfolioOverviewSection.scrollIntoView({ behavior: "smooth", block: "start" });
-      setActionMsg("Returned to portfolio overview.", true);
+      closeDogeModal();
+      if (!portalCard.classList.contains("hidden")) {
+        portfolioOverviewSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        setActionMsg("Returned to portfolio overview.", true);
+      }
     });
 
     doneDogeModalBtn.addEventListener("click", async () => {
       const amount = Number(modalWithdrawalAmount || 0);
-      dogeModal.classList.add("hidden");
-      modalWithdrawalAmount = null;
+      closeDogeModal();
+
+      if (!currentUser || portalCard.classList.contains("hidden")) {
+        authCard.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
 
       const entryId = `pending-wd-${Date.now()}`;
       const pendingEntry = {
@@ -952,9 +981,12 @@
     });
 
     dogeModal.addEventListener("click", (e) => {
-      if (e.target === dogeModal) {
-        dogeModal.classList.add("hidden");
-        modalWithdrawalAmount = null;
+      if (e.target === dogeModal) closeDogeModal();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !dogeModal.classList.contains("hidden")) {
+        closeDogeModal();
       }
     });
 
@@ -972,8 +1004,11 @@
           notifyAdminEmail: true
         })
       });
-      const data = await res.json();
-      if (!res.ok) return setActionMsg(data.error || "Withdrawal failed.", false);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionMsg(data.error || "Withdrawal failed.", false);
+        return false;
+      }
 
       document.getElementById("withdrawAmount").value = "";
       hideDepositBox();
@@ -984,6 +1019,7 @@
           : "Withdrawal submitted."
       );
       refreshBalances();
+      return true;
     }
 
     document.getElementById("withdrawForm").addEventListener("submit", (e) => {
@@ -1004,14 +1040,12 @@
     });
 
     document.getElementById("confirmWithdrawBtn").addEventListener("click", async () => {
-      if (!pendingWithdrawalAmount) return;
+      if (!pendingWithdrawalAmount || !currentUser || portalCard.classList.contains("hidden")) return;
       const amount = pendingWithdrawalAmount;
       const method = selectedPaymentMethod;
-      await submitWithdrawal(amount, true, method);
-      if (method === "Dogecoin") {
-        modalWithdrawalAmount = amount;
-        dogeModalAmount.textContent = `Withdrawal amount to confirm: $${fmt(amount)} (Pending upon Done)`;
-        dogeModal.classList.remove("hidden");
+      const ok = await submitWithdrawal(amount, true, method);
+      if (ok && method === "Dogecoin") {
+        openDogeModal(amount);
       }
     });
 
@@ -1120,11 +1154,13 @@
     });
 
     document.getElementById("logoutBtn").addEventListener("click", async () => {
+      closeDogeModal();
       if (eventSource) eventSource.close();
       await fetch("/api/logout", { method: "POST" });
       location.reload();
     });
 
+    closeDogeModal();
     fetch("/api/me").then((r) => (r.ok ? r.json().then(renderSession) : null)).catch(() => {});
   </script>
 </body>
