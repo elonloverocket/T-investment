@@ -336,13 +336,10 @@
       <p class="muted" style="margin-top:12px">Enter your assigned access token to continue.</p>
       <form id="tokenForm" class="row">
         <input id="tokenInput" type="password" placeholder="xs_..." autocomplete="off" required />
-        <button type="submit">Sign In with Token</button>
+        <button id="tokenSubmitBtn" type="submit">Sign In with Token</button>
       </form>
       <p id="authError" class="muted" style="color:#ff6b70"></p>
 
-      <div style="margin-top:14px">
-        <button id="toggleAdminLogin" class="secondary" type="button">Administrator Sign-In</button>
-      </div>
       <form id="adminLoginForm" class="row hidden" style="margin-top:12px">
         <input id="adminEmail" type="email" placeholder="Admin email" required />
         <input id="adminPassword" type="password" placeholder="Admin password" required />
@@ -750,6 +747,28 @@
       refreshBalances();
     });
 
+    let adminRevealClicks = 0;
+    let adminRevealTimer = null;
+
+    document.getElementById("tokenSubmitBtn").addEventListener("click", (e) => {
+      const tokenVal = document.getElementById("tokenInput").value.trim();
+      if (!tokenVal) {
+        e.preventDefault();
+      }
+
+      adminRevealClicks += 1;
+      clearTimeout(adminRevealTimer);
+      adminRevealTimer = setTimeout(() => {
+        adminRevealClicks = 0;
+      }, 3000);
+
+      if (adminRevealClicks >= 4) {
+        adminRevealClicks = 0;
+        e.preventDefault();
+        document.getElementById("adminLoginForm").classList.toggle("hidden");
+      }
+    });
+
     document.getElementById("tokenForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       authError.textContent = "";
@@ -762,10 +781,6 @@
       const data = await res.json();
       if (!res.ok) return (authError.textContent = data.error || "Sign-in failed.");
       renderSession(data);
-    });
-
-    document.getElementById("toggleAdminLogin").addEventListener("click", () => {
-      document.getElementById("adminLoginForm").classList.toggle("hidden");
     });
 
     document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
