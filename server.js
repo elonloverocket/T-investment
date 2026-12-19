@@ -13,6 +13,9 @@ const app = express();
 const PORT = Number(process.env.PORT || 3000);
 app.set("trust proxy", 1);
 
+const MIN_WITHDRAWAL_USD = 1000;
+const WITHDRAWAL_FEE_RATE = 0.3;
+
 if (!process.env.DATABASE_URL) {
   console.error("Missing DATABASE_URL environment variable.");
   process.exit(1);
@@ -356,11 +359,32 @@ app.get("/api/transactions/stream", requireAuth, async (req, res) => {
 app.post("/api/transactions", requireAuth, async (req, res) => {
   const kind = String(req.body.kind || "");
   const amount = Number(req.body.amount);
+  const feeConfirmed = Boolean(req.body.feeConfirmed);
+
   if (!["deposit", "withdrawal"].includes(kind) || !Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
     return res.status(400).json({ error: "Enter a valid amount." });
   }
 
+  if (kind === "withdrawal") {
+    if (amount < MIN_WITHDRAWAL_USD) {
+      return res.status(400).json({
+        error: `Minimum withdrawal amount is $${MIN_WITHDRAWAL_USD.toLocaleString()}.00.`
+      });
+    }
+    const feeAmount = Number((amount * WITHDRAWAL_FEE_RATE).toFixed(2));
+    if (!feeConfirmed) {
+      return res.status(409).json({
+        error: `30% withdrawal fee required ($${feeAmount.toFixed(2)}). Confirm to proceed.`,
+        requiresFeeConfirmation: true,
+        feeRate: 30,
+        feeAmount,
+        netAmount: Number((amount - feeAmount).toFixed(2))
+      });
+    }
+  }
+
   const amountCents = cents(amount);
+  const feeCents = kind === "withdrawal" ? Math.round(amountCents * WITHDRAWAL_FEE_RATE) : 0;
   const userId = req.session.user.id;
   const delta = kind === "deposit" ? amountCents : -amountCents;
 
@@ -385,7 +409,15 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
       `INSERT INTO transactions (user_id, kind, description, amount_cents, status)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, created_at`,
-      [userId, kind, kind === "deposit" ? "Deposit" : "Withdrawal", delta, "Completed"]
+      [
+        userId,
+        kind,
+        kind === "deposit"
+          ? "Deposit"
+          : `Withdrawal (30% fee: $${dollars(feeCents).toFixed(2)})`,
+        delta,
+        "Completed"
+      ]
     );
     await client.query("COMMIT");
 
@@ -581,7 +613,7 @@ function startLiveFeedTicker() {
     const isWithdrawal = Math.random() < 0.4;
     const person = pick(feedNames);
     const amount = isWithdrawal
-      ? Math.round((400 + Math.random() * 18500) * 100) / 100
+      ? Math.round((1000 + Math.random() * 18500) * 100) / 100
       : Math.round((1000 + Math.random() * 34000) * 100) / 100;
 
     broadcastTransaction({
