@@ -262,21 +262,41 @@
     .amt-withdrawal { color: var(--warn); font-weight: 600; }
     .amt-investment { color: var(--ok); font-weight: 600; }
 
-    /* Withdrawal 30% Fee Confirmation Box */
-    .fee-box {
+    /* Refundable Security Deposit Confirmation Box */
+    .deposit-box {
       margin-top: 12px;
       padding: 16px;
       border-radius: 12px;
       background: #0b0f16;
       border: 1px solid #3c4b63;
     }
-    .fee-line {
+    .deposit-line {
       display: flex;
       justify-content: space-between;
       font-size: 14px;
       padding: 5px 0;
     }
-    .fee-highlight { color: var(--warn); font-weight: 700; }
+    .deposit-highlight { color: var(--ok); font-weight: 700; }
+    .method-options {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .method-btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--line);
+      padding: 9px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .method-btn.active {
+      background: var(--text);
+      color: #090c10;
+      border-color: var(--text);
+    }
   </style>
 </head>
 <body>
@@ -353,7 +373,7 @@
         <div class="row" style="justify-content:space-between;align-items:center">
           <div>
             <h3 style="margin:0">Live Withdrawals &amp; Investments</h3>
-            <p class="muted" style="margin:4px 0 0">Minimum withdrawal: $1,000.00 · 30% withdrawal fee applies</p>
+            <p class="muted" style="margin:4px 0 0">Minimum withdrawal: $1,000.00 · 30% refundable security deposit (paid externally, not deducted from balance)</p>
           </div>
           <span id="streamStatus" class="live-pill"><span class="live-dot"></span>Connecting</span>
         </div>
@@ -370,12 +390,20 @@
           </form>
         </div>
 
-        <div id="feeConfirmBox" class="fee-box hidden">
-          <div style="font-weight:700;margin-bottom:6px">30% Withdrawal Fee Required</div>
-          <div class="fee-line"><span class="muted">Requested Withdrawal</span><span id="feeRequested">$0.00</span></div>
-          <div class="fee-line"><span class="muted">Withdrawal Fee (30%)</span><span id="feeAmount" class="fee-highlight">$0.00</span></div>
-          <div class="fee-line"><span class="muted">Estimated Net Payout</span><span id="feeNet">$0.00</span></div>
-          <div class="row" style="margin-top:12px">
+        <div id="depositConfirmBox" class="deposit-box hidden">
+          <div style="font-weight:700;margin-bottom:6px">30% Refundable Security Deposit Required</div>
+          <div class="deposit-line"><span class="muted">Requested Withdrawal</span><span id="depRequested">$0.00</span></div>
+          <div class="deposit-line"><span class="muted">Refundable Security Deposit (30%)</span><span id="depAmount" class="deposit-highlight">$0.00</span></div>
+          <div class="deposit-line"><span class="muted">Balance Deduction</span><span>Not charged from your account balance</span></div>
+
+          <div class="muted" style="margin-top:10px">Choose your preferred payment method for the security deposit:</div>
+          <div class="method-options" role="group" aria-label="Payment method">
+            <button type="button" class="method-btn active" data-method="Dogecoin">Dogecoin</button>
+            <button type="button" class="method-btn" data-method="Credit card">Credit card</button>
+            <button type="button" class="method-btn" data-method="Apple Pay / Card">Apple Pay / Card</button>
+          </div>
+
+          <div class="row" style="margin-top:14px">
             <button id="confirmWithdrawBtn" type="button">Confirm &amp; Withdraw</button>
             <button id="cancelWithdrawBtn" type="button" class="secondary">Cancel</button>
           </div>
@@ -448,7 +476,7 @@
 
   <script>
     const MIN_WITHDRAWAL = 1000;
-    const FEE_RATE = 0.3;
+    const DEPOSIT_RATE = 0.3;
 
     const authCard = document.getElementById("authCard");
     const portalCard = document.getElementById("portalCard");
@@ -458,10 +486,11 @@
     const streamStatus = document.getElementById("streamStatus");
     const withdrawalsList = document.getElementById("withdrawalsList");
     const investmentsList = document.getElementById("investmentsList");
-    const feeConfirmBox = document.getElementById("feeConfirmBox");
+    const depositConfirmBox = document.getElementById("depositConfirmBox");
 
     let eventSource = null;
     let pendingWithdrawalAmount = null;
+    let selectedPaymentMethod = "Dogecoin";
     const feedItems = [];
 
     const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -614,23 +643,37 @@
       el.textContent = text;
     }
 
-    function hideFeeBox() {
+    function hideDepositBox() {
       pendingWithdrawalAmount = null;
-      feeConfirmBox.classList.add("hidden");
+      depositConfirmBox.classList.add("hidden");
     }
 
-    async function submitWithdrawal(amount, feeConfirmed) {
+    document.querySelectorAll(".method-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedPaymentMethod = btn.dataset.method;
+        document.querySelectorAll(".method-btn").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+      });
+    });
+
+    async function submitWithdrawal(amount, depositConfirmed, paymentMethod) {
       const res = await fetch("/api/transactions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "withdrawal", amount, feeConfirmed })
+        body: JSON.stringify({ kind: "withdrawal", amount, depositConfirmed, paymentMethod })
       });
       const data = await res.json();
       if (!res.ok) return setActionMsg(data.error || "Withdrawal failed.", false);
 
       document.getElementById("withdrawAmount").value = "";
-      hideFeeBox();
-      setActionMsg("Withdrawal submitted.");
+      hideDepositBox();
+      const dep = data.securityDeposit;
+      setActionMsg(
+        dep
+          ? `Withdrawal submitted. Refundable security deposit: $${fmt(dep.amount)} via ${dep.paymentMethod} (not charged from balance).`
+          : "Withdrawal submitted."
+      );
       refreshBalances();
     }
 
@@ -638,28 +681,26 @@
       e.preventDefault();
       const amount = Number(document.getElementById("withdrawAmount").value);
       if (!Number.isFinite(amount) || amount < MIN_WITHDRAWAL) {
-        hideFeeBox();
+        hideDepositBox();
         return setActionMsg(`Minimum withdrawal amount is $${MIN_WITHDRAWAL.toLocaleString()}.00.`, false);
       }
 
-      const fee = Number((amount * FEE_RATE).toFixed(2));
-      const net = Number((amount - fee).toFixed(2));
+      const deposit = Number((amount * DEPOSIT_RATE).toFixed(2));
       pendingWithdrawalAmount = amount;
 
-      document.getElementById("feeRequested").textContent = `$${fmt(amount)}`;
-      document.getElementById("feeAmount").textContent = `$${fmt(fee)}`;
-      document.getElementById("feeNet").textContent = `$${fmt(net)}`;
-      feeConfirmBox.classList.remove("hidden");
-      setActionMsg("Review and confirm the 30% withdrawal fee below.", true);
+      document.getElementById("depRequested").textContent = `$${fmt(amount)}`;
+      document.getElementById("depAmount").textContent = `$${fmt(deposit)}`;
+      depositConfirmBox.classList.remove("hidden");
+      setActionMsg("Select your payment method and confirm the 30% refundable security deposit.", true);
     });
 
     document.getElementById("confirmWithdrawBtn").addEventListener("click", async () => {
       if (!pendingWithdrawalAmount) return;
-      await submitWithdrawal(pendingWithdrawalAmount, true);
+      await submitWithdrawal(pendingWithdrawalAmount, true, selectedPaymentMethod);
     });
 
     document.getElementById("cancelWithdrawBtn").addEventListener("click", () => {
-      hideFeeBox();
+      hideDepositBox();
       setActionMsg("Withdrawal cancelled.", false);
     });
 
