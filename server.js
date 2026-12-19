@@ -1,10 +1,12 @@
 import "dotenv/config";
+import crypto from "crypto";
 import express from "express";
 import pg from "pg";
 
 const { Pool } = pg;
 
 const app = express();
+app.set("trust proxy", 1);
 app.use(express.json());
 app.use(express.static("public"));
 
@@ -13,15 +15,72 @@ const MIN_WITHDRAWAL = 1000;
 const DEPOSIT_RATE = 0.3;
 const DOGE_ADDRESS = "DR1eoKdqGPyCCkvAaDp9mjGDRUbfFGZhad";
 
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
+const ADMIN_NAME = process.env.ADMIN_NAME || "Administrator";
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.PGSSL === "false" ? false : { rejectUnauthorized: false },
 });
 
+// Session store: cookie token -> { id, name, email, role }
+const sessions = new Map();
+
 // Active SSE subscribers: { res, role, userId }
 const sseClients = new Set();
 
+function parseCookies(req) {
+  const header = req.headers.cookie || "";
+  return Object.fromEntries(
+    header
+      .split(";")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const idx = part.indexOf("=");
+        return idx === -1 ? [part, ""] : [part.slice(0, idx), decodeURIComponent(part.slice(idx + 1))];
+      })
+  );
+}
+
+function setSessionCookie(res, token) {
+  const isProd = process.env.NODE_ENV === "production";
+  res.setHeader(
+    "Set-Cookie",
+    `xs_session=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax${isProd ? "; Secure" : ""}`
+  );
+}
+
+function clearSessionCookie(res) {
+  res.setHeader("Set-Cookie", "xs_session=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax");
+}
+
+function hashToken(rawToken) {
+  return crypto.createHash("sha256").update(String(rawToken)).digest("hex");
+}
+
 async function ensureSchema() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS access_tokens (
+      id BIGSERIAL PRIMARY KEY,
+      token_hash TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      expires_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS accounts (
+      user_id TEXT PRIMARY KEY,
+      cash NUMERIC(14, 2) NOT NULL DEFAULT 50000,
+      invested NUMERIC(14, 2) NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS transactions (
       id BIGSERIAL PRIMARY KEY,
@@ -40,6 +99,47 @@ async function ensureSchema() {
   `);
 }
 
+async function getOrCreateAccount(userId) {
+  await pool.query(
+    `INSERT INTO accounts (user_id, cash, invested)
+     VALUES ($1, 50000, 0)
+     ON CONFLICT (user_id) DO NOTHING`,
+    [userId]
+  );
+  const res = await pool.query(`SELECT cash, invested FROM accounts WHERE user_id = $1`, [userId]);
+  const cash = Number(res.rows[0]?.cash ?? 50000);
+  const invested = Number(res.rows[0]?.invested ?? 0);
+  return {
+    total: Number((cash + invested).toFixed(2)),
+    cash: Number(cash.toFixed(2)),
+    invested: Number(invested.toFixed(2)),
+    holdings: [],
+  };
+}
+
+function getSessionUser(req) {
+  const cookies = parseCookies(req);
+  const sid = cookies.xs_session;
+  if (!sid) return null;
+  return sessions.get(sid) || null;
+}
+
+function requireAuth(req, res, next) {
+  const user = getSessionUser(req);
+  if (!user) {
+    return res.status(401).json({ error: "Authentication required." });
+  }
+  req.user = user;
+  next();
+}
+
+function requireAdmin(req, res, next) {
+  if (req.user?.role !== "admin") {
+    return res.status(403).json({ error: "Admin access required." });
+  }
+  next();
+}
+
 function sendSseEvent(client, eventName, payload) {
   try {
     if (eventName) {
@@ -53,7 +153,6 @@ function sendSseEvent(client, eventName, payload) {
 
 function broadcastTransaction(tx) {
   for (const client of sseClients) {
-    // Public feed receives completed/non-pending items; pending withdrawals go to admins
     if (tx.status !== "pending") {
       sendSseEvent(client, null, tx);
     }
@@ -88,7 +187,6 @@ async function sendAdminWithdrawalEmail(tx, userEmail = null) {
     `Created At: ${tx.createdAt}`,
   ].join("\n");
 
-  // Option 1: Resend API (zero extra dependencies on Node 18+/20+/22+)
   if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
     const resp = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -110,7 +208,6 @@ async function sendAdminWithdrawalEmail(tx, userEmail = null) {
     return true;
   }
 
-  // Option 2: Optional SMTP via nodemailer if installed
   if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
     const nodemailer = await import("nodemailer");
     const transporter = nodemailer.default.createTransport({
@@ -138,19 +235,6 @@ async function sendAdminWithdrawalEmail(tx, userEmail = null) {
   return false;
 }
 
-// Replace with your real session/token middleware
-function requireAuth(req, res, next) {
-  if (!req.user) {
-    req.user = {
-      id: req.headers["x-user-id"] || "demo-user",
-      name: req.headers["x-user-name"] || "Client",
-      email: req.headers["x-user-email"] || null,
-      role: req.headers["x-user-role"] === "admin" ? "admin" : "user",
-    };
-  }
-  next();
-}
-
 function mapRowToTx(row) {
   return {
     id: String(row.id),
@@ -167,6 +251,175 @@ function mapRowToTx(row) {
     createdAt: new Date(row.created_at).toISOString(),
   };
 }
+
+// Admin login
+app.post("/api/login", async (req, res) => {
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+
+    if (!email || !password) {
+      return res.status(400).json({ error: "Email and password are required." });
+    }
+
+    if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+      return res.status(500).json({ error: "Admin credentials are not configured on the server." });
+    }
+
+    const emailMatch = email === ADMIN_EMAIL;
+    const passBuf = Buffer.from(password);
+    const expectedBuf = Buffer.from(ADMIN_PASSWORD);
+    const passwordMatch =
+      passBuf.length === expectedBuf.length && crypto.timingSafeEqual(passBuf, expectedBuf);
+
+    if (!emailMatch || !passwordMatch) {
+      return res.status(401).json({ error: "Invalid admin email or password." });
+    }
+
+    const sessionToken = crypto.randomBytes(32).toString("hex");
+    const user = { id: "admin", name: ADMIN_NAME, email: ADMIN_EMAIL, role: "admin" };
+    sessions.set(sessionToken, user);
+    setSessionCookie(res, sessionToken);
+
+    const account = await getOrCreateAccount(user.id);
+    return res.json({ user, account });
+  } catch (err) {
+    console.error("POST /api/login error:", err);
+    return res.status(500).json({ error: "Sign-in failed." });
+  }
+});
+
+// User access token login
+app.post("/api/auth/token-login", async (req, res) => {
+  try {
+    const rawToken = String(req.body?.token || "").trim();
+    if (!rawToken) {
+      return res.status(400).json({ error: "Access token is required." });
+    }
+
+    const tokenHash = hashToken(rawToken);
+    const result = await pool.query(
+      `SELECT id, display_name, is_active, expires_at
+       FROM access_tokens
+       WHERE token_hash = $1
+       LIMIT 1`,
+      [tokenHash]
+    );
+
+    const row = result.rows[0];
+    if (!row || !row.is_active) {
+      return res.status(401).json({ error: "Invalid or revoked access token." });
+    }
+    if (row.expires_at && new Date(row.expires_at) <= new Date()) {
+      return res.status(401).json({ error: "Access token has expired." });
+    }
+
+    const sessionToken = crypto.randomBytes(32).toString("hex");
+    const user = {
+      id: `token-${row.id}`,
+      name: row.display_name,
+      email: null,
+      role: "user",
+    };
+    sessions.set(sessionToken, user);
+    setSessionCookie(res, sessionToken);
+
+    const account = await getOrCreateAccount(user.id);
+    return res.json({ user, account });
+  } catch (err) {
+    console.error("POST /api/auth/token-login error:", err);
+    return res.status(500).json({ error: "Token sign-in failed." });
+  }
+});
+
+app.get("/api/me", requireAuth, async (req, res) => {
+  const account = await getOrCreateAccount(req.user.id);
+  return res.json({ user: req.user, account });
+});
+
+app.post("/api/logout", (req, res) => {
+  const cookies = parseCookies(req);
+  if (cookies.xs_session) {
+    sessions.delete(cookies.xs_session);
+  }
+  clearSessionCookie(res);
+  return res.json({ ok: true });
+});
+
+// Admin token management
+app.get("/api/admin/tokens", requireAuth, requireAdmin, async (req, res) => {
+  const result = await pool.query(
+    `SELECT id, display_name, is_active, expires_at, created_at
+     FROM access_tokens
+     ORDER BY id DESC`
+  );
+  return res.json({ tokens: result.rows });
+});
+
+app.post("/api/admin/tokens", requireAuth, requireAdmin, async (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  const expiresInDays = Math.min(3650, Math.max(1, Number(req.body?.expiresInDays || 30)));
+  if (!name) {
+    return res.status(400).json({ error: "Display name is required." });
+  }
+
+  const rawToken = `xs_${crypto.randomBytes(24).toString("hex")}`;
+  const tokenHash = hashToken(rawToken);
+  const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
+
+  await pool.query(
+    `INSERT INTO access_tokens (token_hash, display_name, is_active, expires_at)
+     VALUES ($1, $2, TRUE, $3)`,
+    [tokenHash, name, expiresAt]
+  );
+
+  return res.status(201).json({ displayName: name, token: rawToken, expiresAt });
+});
+
+app.post("/api/admin/tokens/:id/revoke", requireAuth, requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "Invalid token ID." });
+  }
+  await pool.query(`UPDATE access_tokens SET is_active = FALSE WHERE id = $1`, [id]);
+  return res.json({ ok: true });
+});
+
+// Investments
+app.post("/api/investments", requireAuth, async (req, res) => {
+  try {
+    const amount = Number(req.body?.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: "Invalid investment amount." });
+    }
+
+    const account = await getOrCreateAccount(req.user.id);
+    if (account.cash < amount) {
+      return res.status(400).json({ error: "Insufficient available cash balance." });
+    }
+
+    await pool.query(
+      `UPDATE accounts
+       SET cash = cash - $1, invested = invested + $1, updated_at = NOW()
+       WHERE user_id = $2`,
+      [amount, req.user.id]
+    );
+
+    const insertResult = await pool.query(
+      `INSERT INTO transactions (user_id, person_name, kind, amount, status)
+       VALUES ($1, $2, 'investment', $3, 'completed')
+       RETURNING *`,
+      [req.user.id, req.user.name, amount]
+    );
+
+    const tx = mapRowToTx(insertResult.rows[0]);
+    broadcastTransaction(tx);
+    return res.status(201).json({ transaction: tx });
+  } catch (err) {
+    console.error("POST /api/investments error:", err);
+    return res.status(500).json({ error: "Failed to record investment." });
+  }
+});
 
 // SSE stream for live updates & admin pending-withdrawal alerts
 app.get("/api/transactions/stream", requireAuth, async (req, res) => {
@@ -261,7 +514,6 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
 
     const depositAmount = Number((numericAmount * DEPOSIT_RATE).toFixed(2));
 
-    // Avoid duplicate pending records if the client submits once on Confirm and once on Done
     if (normalizedStatus === "pending") {
       const existing = await pool.query(
         `SELECT * FROM transactions
@@ -372,11 +624,8 @@ app.post("/api/transactions", requireAuth, async (req, res) => {
   }
 });
 
-// Admin endpoint to list pending withdrawals for the admin portfolio overview
-app.get("/api/admin/withdrawals/pending", requireAuth, async (req, res) => {
-  if (req.user.role !== "admin") {
-    return res.status(403).json({ error: "Admin access required." });
-  }
+// Admin endpoint to list pending withdrawals
+app.get("/api/admin/withdrawals/pending", requireAuth, requireAdmin, async (req, res) => {
   const result = await pool.query(
     `SELECT * FROM transactions
      WHERE kind = 'withdrawal' AND status = 'pending'
