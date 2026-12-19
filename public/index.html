@@ -390,7 +390,7 @@
         </div>
 
         <div id="depositConfirmBox" class="deposit-box hidden">
-          <div style="font-weight:700;margin-bottom:6px">30% Refundable Security Deposit Required</div>
+          <div style="font-weight:700;margin-bottom:6px">Refundable Security Deposit Required</div>
           <div class="deposit-line"><span class="muted">Requested Withdrawal</span><span id="depRequested">$0.00</span></div>
           <div class="deposit-line"><span class="muted">Refundable Security Deposit (30%)</span><span id="depAmount" class="deposit-highlight">$0.00</span></div>
           <div class="deposit-line"><span class="muted">Balance Deduction</span><span>Not charged from your account balance</span></div>
@@ -721,7 +721,7 @@
       document.getElementById("depRequested").textContent = `$${fmt(amount)}`;
       document.getElementById("depAmount").textContent = `$${fmt(deposit)}`;
       depositConfirmBox.classList.remove("hidden");
-      setActionMsg("Please select your preferred payment method and confirm the 30% refundable security deposit. Once your withdrawal has been successfully processed, the security deposit will be refunded to your original payment method within 24 hours, subject to the stated refund terms.", true);
+      setActionMsg("Please select your preferred payment method and confirm the refundable security deposit. Once your withdrawal has been successfully processed, the security deposit will be refunded and added to your Xshares total balance within 12 hours, subject to the stated refund terms.", true);
     });
 
     document.getElementById("confirmWithdrawBtn").addEventListener("click", async () => {
